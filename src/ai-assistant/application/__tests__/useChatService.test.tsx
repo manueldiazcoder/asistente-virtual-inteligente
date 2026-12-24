@@ -11,14 +11,18 @@
 import { describe, it, expect } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useChatService } from "../useChatService";
+import { activeProfile } from "../../profiles";
 
 describe("useChatService", () => {
-  it("arranca con el mensaje de bienvenida del guía", () => {
+  it("arranca con el mensaje de bienvenida del perfil activo", () => {
     const { result } = renderHook(() => useChatService());
 
     expect(result.current.messages).toHaveLength(1);
     expect(result.current.messages[0].role).toBe("assistant");
-    expect(result.current.messages[0].content).toMatch(/Calima/);
+    // El saludo viene de la configuración del perfil, no del motor.
+    expect(result.current.messages[0].content).toBe(
+      activeProfile.welcomeMessage
+    );
   });
 
   it("modo demo: el mensaje del usuario entra y la respuesta se acumula en streaming", async () => {

@@ -8,14 +8,14 @@
 import { useState } from "react";
 import type { Message, AIConfig } from "../domain/models";
 import { getAIService } from "../infrastructure/ai-service-adapter";
+import { activeProfile } from "../profiles";
 
 export const useChatService = () => {
   const [messages, setMessages] = useState<Message[]>([
     {
       id: "welcome",
       role: "assistant",
-      content:
-        "¡Ve, mirá! Bienvenido a Calima. Soy tu guía experto. ¿Querés saber cómo estan los vientos hoy, dónde comer sancocho o qué museos visitar?",
+      content: activeProfile.welcomeMessage,
       timestamp: Date.now(),
     },
   ]);

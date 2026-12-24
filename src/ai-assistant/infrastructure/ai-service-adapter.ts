@@ -3,7 +3,7 @@ import { streamText } from "ai";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { CALIMA_SYSTEM_PROMPT } from "./system-prompts";
+import { activeProfile } from "../profiles";
 import {
   buildModelErrorMessage,
   getModelCandidates,
@@ -20,33 +20,13 @@ class MockAIService implements IAIService {
     await new Promise((resolve) => setTimeout(resolve, 600)); // Latencia red
 
     const lastMsg = messages[messages.length - 1].content.toLowerCase();
-    let response = "";
 
-    // Simulación de "RAG" o uso del System Prompt en el Mock
-    if (lastMsg.includes("kite") || lastMsg.includes("viento")) {
-      response =
-        "¡Excelente pregunta! Calima es mundialmente famoso por sus vientos. Para **Kitesurf**, el mejor lugar es sin duda la **Entrada 5**. Los vientos suelen pegar fuerte (18-25 nudos) después del mediodía. ¿Te gustaría saber sobre escuelas o alquiler de equipos?";
-    } else if (
-      lastMsg.includes("comer") ||
-      lastMsg.includes("restaurante") ||
-      lastMsg.includes("comida")
-    ) {
-      response =
-        "¡Uy, qué rico! No te podés ir sin probar un buen **Sancocho de Gallina en leña**. Te recomiendo buscar los restaurantes campestres vía al lago. También es muy popular la 'Tronquista' si te gusta el pescado frito. ¿Buscas algo económico o más elegante?";
-    } else if (
-      lastMsg.includes("dormir") ||
-      lastMsg.includes("hotel") ||
-      lastMsg.includes("hospedaje")
-    ) {
-      response =
-        "Depende de tu presupuesto. Tenés **Glampings** hermosos con vista al lago (desde $300k), el clásico **Hotel Brisas del Lago** (rango medio), o zonas de camping en la Entrada 5 si vas en plan mochilero. ¿Qué estilo preferís?";
-    } else if (lastMsg.includes("museo") || lastMsg.includes("historia")) {
-      response =
-        "¡El plan cultural es imperdible! El **Museo Arqueológico Calima** está en el pueblo y es fascinante. Guarda la historia de las culturas Ilama, Yotoco y Sonso. Es perfecto para visitar en la mañana.";
-    } else {
-      response =
-        "¡Hola! Soy tu guía de Calima. Puedo ayudarte con info sobre los vientos para Kitesurf, dónde comer el mejor sancocho, o dónde hospedarte. ¿Qué tenés en mente?";
-    }
+    // El modo demo responde con las demoReplies del perfil activo: el motor
+    // no conoce ningún dominio en particular.
+    const match = activeProfile.demoReplies.find((reply) =>
+      reply.keywords.some((keyword) => lastMsg.includes(keyword))
+    );
+    const response = match ? match.response : activeProfile.fallbackReply;
 
     // Stream simulado
     const chunks = response.split(" ");
@@ -105,7 +85,7 @@ class VercelSDKService implements IAIService {
       try {
         const { textStream } = await streamText({
           model: this.createModel(modelId, apiKey),
-          system: CALIMA_SYSTEM_PROMPT,
+          system: activeProfile.systemPrompt,
           messages: modelMessages,
         });
 
