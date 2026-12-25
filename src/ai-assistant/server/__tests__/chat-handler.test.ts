@@ -211,6 +211,72 @@ describe("handleChat", () => {
     expect(body.error).toMatch(/cuota/i);
   });
 
+  it("SDK v5: un error por onError con stream cerrado responde 429, no 200 vacío", async () => {
+    // Así se comporta el SDK real: cierra el stream y reporta por onError
+    // (verificado contra la API con una key inválida).
+    mockStreamText.mockImplementation((options) => {
+      options.onError?.({
+        error: Object.assign(
+          new Error("429 RESOURCE_EXHAUSTED: Quota exceeded for quota metric"),
+          { statusCode: 429 }
+        ),
+      });
+      return {
+        textStream: new ReadableStream<string>({
+          start(controller) {
+            controller.close();
+          },
+        }),
+      } as unknown as ReturnType<typeof streamText>;
+    });
+
+    const response = await handleChat(
+      post({
+        profileId: "generic",
+        messages: [{ role: "user", content: "hola" }],
+      }),
+      { GEMINI_API_KEY: "test-key" },
+      INSTANT
+    );
+
+    expect(response.status).toBe(429);
+    const body = (await response.json()) as { error: string };
+    expect(body.error).toMatch(/cuota/i);
+  });
+
+  it("SDK v5: si el modelo no existe (error por onError), baja a la reserva", async () => {
+    mockStreamText
+      .mockImplementationOnce((options) => {
+        options.onError?.({
+          error: new Error("models/gemini-x does not exist"),
+        });
+        return {
+          textStream: new ReadableStream<string>({
+            start(controller) {
+              controller.close();
+            },
+          }),
+        } as unknown as ReturnType<typeof streamText>;
+      })
+      .mockReturnValueOnce({
+        textStream: streamOf("ok"),
+      } as unknown as ReturnType<typeof streamText>);
+
+    const response = await handleChat(
+      post({
+        profileId: "generic",
+        messages: [{ role: "user", content: "hola" }],
+      }),
+      { GEMINI_API_KEY: "test-key" },
+      INSTANT
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("ok");
+    // Primera reserva falló → se intentó el segundo modelo.
+    expect(mockStreamText).toHaveBeenCalledTimes(2);
+  });
+
   it("devuelve 502 con instrucciones si ningún modelo está disponible", async () => {
     mockStreamText.mockImplementation(() => {
       throw new Error("models/gemini-x does not exist");

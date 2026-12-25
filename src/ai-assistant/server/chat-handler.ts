@@ -215,24 +215,41 @@ const liveResponse = async (
   // Se intenta el modelo preferido y, si la API dice que ya no existe, se
   // baja a la siguiente reserva. Otros fallos (cuota, clave, red) no tienen
   // nada que ver con el modelo, así que salen de inmediato.
+  //
+  // OJO (AI SDK v5): los errores NO llegan lanzados — el SDK los entrega
+  // por `onError` y CIERRA el stream (read() → done). Sin capturarlos, un
+  // fallo de la API se interpretaría como "respuesta vacía" → 200.
   for (const modelId of getModelCandidates("gemini")) {
     attempted.push(modelId);
+    let apiError: unknown;
     try {
       const { textStream } = streamText({
         model: createGoogleGenerativeAI({ apiKey }).chat(modelId),
         system: profile.systemPrompt,
         messages: modelMessages,
         maxOutputTokens,
+        onError: ({ error }) => {
+          apiError = error;
+        },
       });
       const reader = textStream.getReader();
       const first = await reader.read();
       if (first.done) {
-        return new Response("", { headers: textHeaders("gemini") });
+        if (apiError === undefined) {
+          // El modelo no generó ningún token: vacío legítimo, no error.
+          return new Response("", { headers: textHeaders("gemini") });
+        }
+        if (isModelNotFoundError(apiError)) {
+          lastError = apiError;
+          continue; // modelo retirado: se intenta la reserva
+        }
+        return errorResponse(apiError);
       }
       return new Response(pumpFrom(reader, first.value), {
         headers: textHeaders("gemini"),
       });
     } catch (error) {
+      // El SDK v5 casi nunca lanza; se cubre el caso (errores síncronos).
       if (!isModelNotFoundError(error)) return errorResponse(error);
       lastError = error;
     }
@@ -279,7 +296,8 @@ const QUOTA_PATTERNS = [
 
 const errorResponse = (error: unknown): Response => {
   const reason = redact(error instanceof Error ? error.message : String(error));
-  if (QUOTA_PATTERNS.some((pattern) => pattern.test(reason))) {
+  const statusCode = (error as { statusCode?: number } | null)?.statusCode;
+  if (statusCode === 429 || QUOTA_PATTERNS.some((pattern) => pattern.test(reason))) {
     return json(429, {
       error:
         "Se agotó la cuota de la API de Gemini. Vuelve a intentarlo más tarde.",
