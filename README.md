@@ -4,6 +4,7 @@
 [![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)](https://reactjs.org/)
 [![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
 [![Vitest](https://img.shields.io/badge/Vitest-729B1B?logo=vitest&logoColor=white)](https://vitest.dev/)
+[![CI](https://github.com/manueldiazcoder/asistente-virtual-inteligente/actions/workflows/ci.yml/badge.svg)](https://github.com/manueldiazcoder/asistente-virtual-inteligente/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Custom-red.svg)](LICENSE)
 
 **Plantilla de asistente virtual con IA, lista para personalizar.** Incluye un perfil de ejemplo real —**Calima Darién**, un asistente turístico para visitantes del Lago Calima (Valle del Cauca, Colombia)— que demuestra lo que la plantilla puede hacer: streaming token a token, límite de consultas por IP, modo demo sin costo y despliegue con un solo comando.
@@ -43,6 +44,7 @@ Este repositorio tiene **dos lecturas**:
 - 🧪 **Modo demo sin API key** — funciona *out of the box*: respuestas simuladas con streaming falso, costo $0.
 - 🐳 **`docker compose up`** — un comando levanta la app completa sin instalar nada (ADR-0004).
 - 🧑‍🤝‍🧑 **Sistema de perfiles** — cada asistente es un archivo de configuración (texto + system prompt); cambiar de asistente no toca la lógica (ADR-0002).
+- 🔀 **Selector en runtime** — cambia entre los perfiles registrados desde la propia UI (esquina superior derecha); la conversación se reinicia con el saludo del nuevo asistente y el siguiente mensaje viaja con su system prompt.
 - ⚡ **Streaming token a token** — la respuesta se pinta en tiempo real vía el endpoint único `POST /api/chat`.
 - 🤖 **Gemini server-side** — la API key vive en el servidor, nunca en el navegador (ADR-0003).
 - 🛡️ **Cadena de reservas de modelos** — si Google retira un modelo, se intenta el siguiente; el error dice exactamente qué archivo cambiar.
@@ -124,11 +126,13 @@ export const registry = {
 } as const;
 ```
 
-**4. Selecciona el perfil visible** con `VITE_ACTIVE_PROFILE` en tu `.env`:
+**4. Selecciona el perfil visible** con `VITE_ACTIVE_PROFILE` en tu `.env` (es el perfil con el que arranca la app):
 
 ```bash
 VITE_ACTIVE_PROFILE=mi-asistente
 ```
+
+> Una vez dentro, el **selector de la esquina superior derecha** cambia de perfil en runtime — ideal para comparar en vivo. La variable solo fija el punto de partida.
 
 **5. Verifica:**
 
@@ -238,7 +242,7 @@ Implementa ADR-0005 (ver `docs/adr/0005-rate-limit-por-ip.md`):
 ## 🧪 Tests
 
 ```bash
-pnpm test          # 43 tests de unidad, sin red ni API key
+pnpm test          # 52 tests de unidad, sin red ni API key
 pnpm test:smoke    # una pregunta real a Gemini (requiere GEMINI_API_KEY)
 ```
 
@@ -247,7 +251,8 @@ La suite cubre lo que puede romperse y conviene atrapar antes:
 - **Rate limit** (`rate-limit.test.ts`): ventana UTC, TTL, IPs independientes, almacén de memoria, pipeline de Upstash y política fail-open.
 - **Handler** (`chat-handler.test.ts`): validación, ventana de historial, tope de salida, cupo por IP **antes** del proveedor, mapeo de errores del SDK v5 a `429`/`502` y modo demo.
 - **Registro de modelos** (`ai-models.test.ts`): cadena de reservas y mensajes accionables.
-- **Adaptador y hook** (`ai-service-adapter.test.ts`, `useChatService.test.tsx`): fábrica, streaming del demo y errores legibles en el chat.
+- **Adaptador y hook** (`ai-service-adapter.test.ts`, `useChatService.test.tsx`): fábrica, streaming del demo, errores legibles en el chat y reinicio de la conversación al cambiar de perfil.
+- **Perfiles** (`profiles/__tests__/index.test.ts`, `ProfileSwitcher.test.tsx`): store del perfil activo (cambio, suscripción, validación) y el selector en la UI.
 - **Smoke** (`chat.smoke.test.ts`): una pregunta real a Gemini. Sin key se omite, no falla.
 
 ## 🚀 Despliegue
@@ -266,7 +271,7 @@ docker compose up --build   # sirve cliente + API en el puerto 8080
 
 ## 📊 Estado, limitaciones y roadmap
 
-**Estado:** plantilla funcional con la suite en verde (43 pruebas), desplegable en Vercel y ejecutable con un solo comando Docker.
+**Estado:** plantilla funcional con la suite en verde (52 pruebas), CI en GitHub Actions (`lint` + `test` + `build`), desplegable en Vercel y ejecutable con un solo comando Docker.
 
 **Limitaciones conocidas:**
 
@@ -274,12 +279,11 @@ docker compose up --build   # sirve cliente + API en el puerto 8080
 - No hay persistencia: la conversación se pierde al recargar.
 - El contador en memoria (sin Upstash) no comparte cupo entre instancias serverless.
 - El "Reporte Vientos" del sidebar de Calima es contenido estático, no consume una API de clima.
-- Sin integración continua (CI) por ahora.
 
 **Roadmap propuesto:**
 
-- [ ] Selector de perfiles en la UI (P1, pregunta #3 del PRD)
-- [ ] GitHub Actions: `lint` + `test` en cada PR
+- [x] Selector de perfiles en la UI (P1)
+- [x] GitHub Actions: `lint` + `test` en cada PR
 - [ ] Despliegue público y link de demo en este README
 - [ ] Reporte de vientos real (API meteorológica)
 
