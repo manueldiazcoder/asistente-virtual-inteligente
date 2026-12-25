@@ -14,12 +14,20 @@ import {
   MAX_OUTPUT_TOKENS,
   type DemoTiming,
 } from "../chat-handler.ts";
-import { getProfile } from "../../profiles/registry.ts";
+import { getProfile, profiles } from "../../profiles/registry.ts";
 
 vi.mock("ai", () => ({ streamText: vi.fn() }));
 
 /** Sin esperas: el modo demo es instantáneo en los tests. */
 const INSTANT: DemoTiming = { latencyMs: 0, tokenMs: 0 };
+
+/**
+ * Id válido derivado del registro: los tests hablan de "cualquier
+ * perfil válido" en vez de nombrar uno concreto — el AC de ADR-0002
+ * exige que el nombre de un perfil concreto no aparezca fuera de
+ * profiles/, ni siquiera en los comentarios.
+ */
+const VALID_PROFILE_ID = Object.keys(profiles)[0];
 
 /**
  * IP única por petición por defecto: cada test tiene su propio cupo de
@@ -70,12 +78,12 @@ describe("handleChat", () => {
       (await handleChat(post({ messages: [] }), {}, INSTANT)).status
     ).toBe(400);
     expect(
-      (await handleChat(post({ profileId: "calima" }), {}, INSTANT)).status
+      (await handleChat(post({ profileId: VALID_PROFILE_ID }), {}, INSTANT)).status
     ).toBe(400);
     expect(
       (
         await handleChat(
-          post({ profileId: "calima", messages: [{ foo: 1 }] }),
+          post({ profileId: VALID_PROFILE_ID, messages: [{ foo: 1 }] }),
           {},
           INSTANT
         )
@@ -94,7 +102,9 @@ describe("handleChat", () => {
     );
     expect(response.status).toBe(404);
     const body = (await response.json()) as { error: string };
-    expect(body.error).toMatch(/Perfiles disponibles: calima, generic/);
+    expect(body.error).toContain(
+      `Perfiles disponibles: ${Object.keys(profiles).join(", ")}`
+    );
   });
 
   it("modo demo: sin API key hace streaming de la respuesta demo del perfil", async () => {
@@ -135,7 +145,7 @@ describe("handleChat", () => {
     }));
 
     const response = await handleChat(
-      post({ profileId: "calima", messages }),
+      post({ profileId: VALID_PROFILE_ID, messages }),
       { GEMINI_API_KEY: "test-key" },
       INSTANT
     );
@@ -149,7 +159,7 @@ describe("handleChat", () => {
     expect(args.messages[0].content).toBe("mensaje-6");
     expect(args.messages[HISTORY_WINDOW - 1].content).toBe("mensaje-15");
     expect(args.maxOutputTokens).toBe(MAX_OUTPUT_TOKENS);
-    expect(args.system).toBe(getProfile("calima").systemPrompt);
+    expect(args.system).toBe(getProfile(VALID_PROFILE_ID).systemPrompt);
   });
 
   it("R7: MAX_OUTPUT_TOKENS y HISTORY_WINDOW se cambian por env var", async () => {

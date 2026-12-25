@@ -11,7 +11,15 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useChatService } from "../useChatService.ts";
-import { activeProfile } from "../../profiles/index.ts";
+import {
+  getActiveProfile,
+  getActiveProfileId,
+  getProfile,
+  setActiveProfile,
+} from "../../profiles/index.ts";
+
+/** Id del perfil por defecto, capturado antes de que ningún test cambie el store. */
+const DEFAULT_PROFILE_ID = getActiveProfileId();
 
 const encoder = new TextEncoder();
 
@@ -50,6 +58,8 @@ const stubError = (status: number, error: string) => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  // El store del perfil activo vive entre tests: se restaura el default.
+  setActiveProfile(DEFAULT_PROFILE_ID);
 });
 
 describe("useChatService", () => {
@@ -60,7 +70,7 @@ describe("useChatService", () => {
     expect(result.current.messages[0].role).toBe("assistant");
     // El saludo viene de la configuración del perfil, no del motor.
     expect(result.current.messages[0].content).toBe(
-      activeProfile.welcomeMessage
+      getActiveProfile().welcomeMessage
     );
   });
 
@@ -100,5 +110,28 @@ describe("useChatService", () => {
 
     // Y el input se reactiva: el usuario puede seguir intentándolo.
     expect(result.current.isLoading).toBe(false);
+  });
+
+  it("cambiar de perfil reinicia la conversación con el nuevo saludo", async () => {
+    stubStream(["ok"]);
+    const { result } = renderHook(() => useChatService());
+
+    await act(async () => {
+      await result.current.sendMessage("hola");
+    });
+    expect(result.current.messages.length).toBeGreaterThan(1);
+
+    // El selector cambia el perfil en runtime…
+    act(() => {
+      setActiveProfile("generic");
+    });
+
+    // …y la conversación no hereda la identidad anterior: queda solo
+    // el saludo del perfil entrante (el system prompt del servidor
+    // también cambiará en el siguiente mensaje).
+    expect(result.current.messages).toHaveLength(1);
+    expect(result.current.messages[0].content).toBe(
+      getProfile("generic").welcomeMessage
+    );
   });
 });

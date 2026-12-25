@@ -5,21 +5,32 @@
  * ==============================================================================
  */
 
-import { useState } from "react";
-import type { Message } from "../domain/models.ts";
+import { useEffect, useState } from "react";
+import type { AssistantProfile, Message } from "../domain/models.ts";
 import { getAIService } from "../infrastructure/ai-service-adapter.ts";
-import { activeProfile } from "../profiles/index.ts";
+import { useActiveProfile } from "../profiles/index.ts";
+
+/** Primer mensaje de una conversación: el saludo del perfil. */
+const welcomeOf = (profile: AssistantProfile): Message => ({
+  id: "welcome",
+  role: "assistant",
+  content: profile.welcomeMessage,
+  timestamp: Date.now(),
+});
 
 export const useChatService = () => {
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "welcome",
-      role: "assistant",
-      content: activeProfile.welcomeMessage,
-      timestamp: Date.now(),
-    },
+  const profile = useActiveProfile();
+  const [messages, setMessages] = useState<Message[]>(() => [
+    welcomeOf(profile),
   ]);
   const [isLoading, setIsLoading] = useState(false);
+
+  // Cambiar de perfil reinicia la conversación: la identidad nueva no
+  // puede heredar respuestas de la anterior.
+  useEffect(() => {
+    setMessages([welcomeOf(profile)]);
+    setIsLoading(false);
+  }, [profile]);
 
   const sendMessage = async (content: string) => {
     if (!content.trim()) return;

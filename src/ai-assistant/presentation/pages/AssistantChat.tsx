@@ -9,8 +9,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useChatService } from "../../application/useChatService.ts";
-import { activeProfile } from "../../profiles/index.ts";
+import { useActiveProfile } from "../../profiles/index.ts";
 import ChatBubble from "../components/ChatBubble.tsx";
+import ProfileSwitcher from "../components/ProfileSwitcher.tsx";
 
 /** Vocabulario de iconos del sidebar: el dominio solo maneja claves string. */
 const SIDEBAR_ICONS: Record<string, { icon: LucideIcon; tile: string }> = {
@@ -24,11 +25,19 @@ const SIDEBAR_ICONS: Record<string, { icon: LucideIcon; tile: string }> = {
 
 export default function AssistantChat() {
   const { messages, isLoading, sendMessage } = useChatService();
+  const profile = useActiveProfile();
   const [input, setInput] = useState("");
-  const [showWelcome, setShowWelcome] = useState(true);
+  const [welcomeDismissedFor, setWelcomeDismissedFor] = useState<
+    string | null
+  >(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const sidebar = activeProfile.sidebar;
+  // Bienvenida derivada (sin effects): el modal se ve hasta que se
+  // cierra para el perfil ACTUAL. Al cambiar de perfil, el entrante
+  // se presenta solo con sus propios textos.
+  const showWelcome = welcomeDismissedFor !== profile.id;
+
+  const sidebar = profile.sidebar;
   const highlight = sidebar?.highlight;
   const sections = sidebar?.sections;
   const HighlightIcon =
@@ -52,25 +61,25 @@ export default function AssistantChat() {
         <aside className="hidden md:flex md:w-80 bg-gray-50 border-r border-gray-200 flex-col relative z-20 shadow-xl">
           <div className="p-6 border-b border-gray-200 bg-white">
             <h1 className="text-2xl font-black text-gray-900 tracking-tight">
-              {activeProfile.brandAccent &&
-              activeProfile.name.includes(activeProfile.brandAccent) ? (
+              {profile.brandAccent &&
+              profile.name.includes(profile.brandAccent) ? (
                 <>
-                  {activeProfile.name
+                  {profile.name
                     .slice(
                       0,
-                      activeProfile.name.indexOf(activeProfile.brandAccent)
+                      profile.name.indexOf(profile.brandAccent)
                     )
                     .trimEnd()}
                   <span className="text-blue-600">
-                    {activeProfile.brandAccent}
+                    {profile.brandAccent}
                   </span>
-                  {activeProfile.name.slice(
-                    activeProfile.name.indexOf(activeProfile.brandAccent) +
-                      activeProfile.brandAccent.length
+                  {profile.name.slice(
+                    profile.name.indexOf(profile.brandAccent) +
+                      profile.brandAccent.length
                   )}
                 </>
               ) : (
-                activeProfile.name
+                profile.name
               )}
             </h1>
             <p className="text-sm text-gray-600 font-medium mt-1">
@@ -138,9 +147,16 @@ export default function AssistantChat() {
 
       {/* Main Chat Area */}
       <main className="flex-1 flex flex-col h-screen relative bg-white">
+        {/* Selector de perfiles: flotante en escritorio (en móvil va en
+            la cabecera, para no solaparse con los mensajes) */}
+        <div className="hidden md:block absolute top-4 right-4 z-30">
+          <ProfileSwitcher />
+        </div>
+
         {/* Header Mobile */}
-        <header className="md:hidden bg-white border-b border-gray-200 p-4 sticky top-0 z-10 shadow-sm">
-          <h1 className="font-bold text-gray-900">{activeProfile.name}</h1>
+        <header className="md:hidden bg-white border-b border-gray-200 p-4 sticky top-0 z-10 shadow-sm flex items-center justify-between gap-3">
+          <h1 className="font-bold text-gray-900 truncate">{profile.name}</h1>
+          <ProfileSwitcher className="shrink-0" />
         </header>
 
         {/* Chat Messages */}
@@ -149,7 +165,7 @@ export default function AssistantChat() {
             {messages.length === 0 && (
               <div className="flex flex-col items-center justify-center text-gray-500 py-20">
                 <Bot size={48} className="mb-4 opacity-30" />
-                <p>{activeProfile.emptyStateText}</p>
+                <p>{profile.emptyStateText}</p>
               </div>
             )}
             {messages.map((msg) => (
@@ -168,7 +184,7 @@ export default function AssistantChat() {
                   type="text"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
-                  placeholder={activeProfile.inputPlaceholder}
+                  placeholder={profile.inputPlaceholder}
                   className="w-full bg-transparent py-4 pl-6 pr-14 outline-none text-gray-900 placeholder-gray-500 text-[16px] rounded-2xl"
                   disabled={isLoading}
                 />
@@ -186,7 +202,7 @@ export default function AssistantChat() {
               </div>
             </form>
             <p className="text-center text-[10px] text-gray-500 mt-3 font-medium tracking-wide">
-              {activeProfile.footerNote}
+              {profile.footerNote}
             </p>
           </div>
         </div>
@@ -197,16 +213,16 @@ export default function AssistantChat() {
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl shadow-2xl p-8 max-w-lg w-full">
             <h2 className="text-2xl font-bold text-gray-900 mb-4 text-center">
-              {activeProfile.welcomeTitle}
+              {profile.welcomeTitle}
             </h2>
             <div className="space-y-4 text-gray-700">
-              {activeProfile.welcomeParagraphs.map((paragraph) => (
+              {profile.welcomeParagraphs.map((paragraph) => (
                 <p key={paragraph}>{paragraph}</p>
               ))}
             </div>
             <div className="mt-6 flex justify-center">
               <button
-                onClick={() => setShowWelcome(false)}
+                onClick={() => setWelcomeDismissedFor(profile.id)}
                 className="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors shadow-md hover:shadow-lg"
               >
                 Entendido

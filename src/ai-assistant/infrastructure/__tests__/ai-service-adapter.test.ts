@@ -8,7 +8,7 @@
 
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { getAIService } from "../ai-service-adapter.ts";
-import { activeProfile } from "../../profiles/index.ts";
+import { getActiveProfile } from "../../profiles/index.ts";
 import type { Message } from "../../domain/models.ts";
 
 const buildMessage = (
@@ -77,7 +77,7 @@ describe("adaptador de servicios de IA", () => {
       profileId: string;
       messages: Array<{ role: string; content: string }>;
     };
-    expect(body.profileId).toBe(activeProfile.id);
+    expect(body.profileId).toBe(getActiveProfile().id);
     // Solo user/assistant: el mensaje de sistema se queda en el cliente.
     expect(body.messages).toEqual([
       { role: "user", content: "hola" },

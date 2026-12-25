@@ -8,7 +8,7 @@
  */
 
 import type { IAIService, Message } from "../domain/models.ts";
-import { activeProfile } from "../profiles/index.ts";
+import { getActiveProfileId } from "../profiles/index.ts";
 
 class ProxyAIService implements IAIService {
   async sendMessage(
@@ -19,7 +19,9 @@ class ProxyAIService implements IAIService {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        profileId: activeProfile.id,
+        // Se lee al enviar: cada mensaje va con el perfil activo en ese
+        // momento (el selector puede cambiarlo entre mensajes).
+        profileId: getActiveProfileId(),
         // El servidor solo acepta user/assistant: los mensajes de sistema
         // (errores visibles en el chat) se quedan en el cliente.
         messages: messages
