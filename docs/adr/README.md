@@ -1,0 +1,21 @@
+# Architecture Decision Records (ADR)
+
+Registro de decisiones de arquitectura del proyecto, en el formato de
+Michael Nygard (*Documenting Architecture Decisions*, 2011): cada ADR
+captura el **por qué** de una decisión — contexto, alternativas y
+consecuencias — no solo el qué. Un ADR aceptado no se edita: si la
+opinión cambia, se escribe un ADR nuevo que lo reemplaza.
+
+## Índice
+
+| ADR | Estado | Decisión |
+|-----|--------|----------|
+| [0001](0001-arquitectura-hexagonal.md) | Aceptado | Arquitectura hexagonal (puertos y adaptadores) |
+| [0002](0002-sistema-de-perfiles.md) | Aceptado | Sistema de perfiles para la plantilla genérica |
+| [0003](0003-gemini-en-servidor-y-fin-del-byok.md) | Aceptado | Gemini en servidor, fin del BYOK y endpoint único `POST /api/chat` |
+
+## Convenciones
+
+- Se crean **junto a** la implementación que los respalda (mismo PR de la fase).
+- El estado inicial es `Aceptado`; si se descarta, se marca `Reemplazado por ADR-XXXX`.
+- Numeración correlativa a 4 dígitos, sin huecos.
