@@ -1,14 +1,17 @@
 {
-  "name": "Turismo AI Integration (React + TS)",
+  "name": "Asistente Base — Desarrollo",
   "image": "mcr.microsoft.com/devcontainers/typescript-node:1-20-bullseye",
   "features": {
     "ghcr.io/devcontainers/features/node:1": {
-      "version": "20",
+      // Node 22+ es mínimo: el mini-servidor (server.ts) usa el
+      // TypeScript nativo de Node (type stripping) sin build.
+      "version": "22",
       "pnpm": "latest"
     },
     "ghcr.io/devcontainers/features/git:1": {}
   },
-  "forwardPorts": [5173],
+  "postCreateCommand": "pnpm install",
+  "forwardPorts": [5173, 8080],
   "customizations": {
     "vscode": {
       "settings": {
@@ -28,25 +31,25 @@
         // --- CALIDAD DE CÓDIGO & LINTING ---
         "dbaeumer.vscode-eslint",
         "esbenp.prettier-vscode",
-        "yoavbls.pretty-ts-errors",         // Pretty TypeScript Errors
-        "usernamehw.errorlens",             // Error Lens (Indispensable)
-        "DavidAnson.vscode-markdownlint",   // Markdown Lint
-        "streetsidesoftware.code-spell-checker", // Spell Checker
+        "yoavbls.pretty-ts-errors",
+        "usernamehw.errorlens",
+        "DavidAnson.vscode-markdownlint",
+        "streetsidesoftware.code-spell-checker",
         "vivaxy.vscode-conventional-commits",
 
         // --- REACT & FRONTEND ---
-        "dsznajder.es7-react-js-snippets",  // ES7+ React/Redux
-        "bradlc.vscode-tailwindcss",        // Tailwind CSS IntelliSense
+        "dsznajder.es7-react-js-snippets",
+        "bradlc.vscode-tailwindcss",
 
         // --- UTILIDADES ---
-        "oderwat.indent-rainbow",           // Indent Rainbow
-        "vscodevim.vim",                    // Vim (Vi en tu captura que lo usas)
-        "ms-azuretools.vscode-docker",      // Docker
+        "oderwat.indent-rainbow",
+        "vscodevim.vim",
+        "ms-azuretools.vscode-docker",
 
         // --- GIT & IA ---
-        "eamodio.gitlens",                  // GitLens
-        "GitHub.copilot",                   // GitHub Copilot
-        "GitHub.copilot-chat",              // GitHub Copilot Chat
+        "eamodio.gitlens",
+        "GitHub.copilot",
+        "GitHub.copilot-chat",
         "GitHub.vscode-pull-request-github"
       ]
     }
