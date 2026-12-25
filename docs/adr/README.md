@@ -13,6 +13,8 @@ opinión cambia, se escribe un ADR nuevo que lo reemplaza.
 | [0001](0001-arquitectura-hexagonal.md) | Aceptado | Arquitectura hexagonal (puertos y adaptadores) |
 | [0002](0002-sistema-de-perfiles.md) | Aceptado | Sistema de perfiles para la plantilla genérica |
 | [0003](0003-gemini-en-servidor-y-fin-del-byok.md) | Aceptado | Gemini en servidor, fin del BYOK y endpoint único `POST /api/chat` |
+| [0004](0004-entorno-contenedorizado.md) | Aceptado | Entorno de desarrollo y ejecución contenedorizados (Devcontainer + Dockerfile) |
+| [0005](0005-rate-limit-por-ip.md) | Aceptado | Rate limiting por IP con ventana diaria, Upstash o memoria, fail-open |
 
 ## Convenciones
 
