@@ -1,0 +1,37 @@
+name: CI
+
+# Lint + tests + build en cada push a main y en cada PR: la misma
+# verificación local se convierte en puerta de entrada del repo.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verificar:
+    name: Lint, test y build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # pnpm antes que Node para que setup-node pueda cachear el store.
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Instalar dependencias
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Tests (sin red ni API key)
+        run: pnpm test
+
+      - name: Build de producción
+        run: pnpm build
