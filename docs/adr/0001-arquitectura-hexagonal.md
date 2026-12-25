@@ -1,7 +1,7 @@
 # ADR-0001: Arquitectura hexagonal (puertos y adaptadores)
 
 - **Estado:** Aceptado
-- **Fecha:** 2026-06-25
+- **Fecha:** 2026-12-24
 - **Relacionado con:** Fase 1 del PRD (base transversal)
 
 ## Contexto

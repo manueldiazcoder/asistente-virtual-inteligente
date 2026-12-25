@@ -1,7 +1,7 @@
 # ADR-0003: Gemini en servidor, fin del BYOK y endpoint único `POST /api/chat`
 
 - **Estado:** Aceptado
-- **Fecha:** 2026-06-25
+- **Fecha:** 2026-12-24
 - **Relacionado con:** Fase 2 del PRD (R2, R4, R7)
 
 ## Contexto
@@ -61,3 +61,33 @@ queda para el portafolio futuro: el backend de la v1 debe ser portable.
 - ✘ El smoke test pasa a exigir `GEMINI_API_KEY`. OpenAI y Claude
   quedan en el registro de modelos (`ai-models.ts`) pero sin conectar en
   la v1: la extensión multi-proveedor server-side es trabajo futuro.
+
+## Nota de implementación (2026-12-25): errores del AI SDK v5
+
+El diseño "leer el primer trozo antes de devolver la Response" asumía
+que los errores llegarían **lanzados** (comportamiento del SDK v4). En
+la v5 verificada en vivo (key inválida contra la API real) el SDK hace
+otra cosa: **entrega el error por el callback `onError` y cierra el
+stream** (`read()` → `{ done: true }`), sin rechazar nunca.
+
+Consecuencia: sin capturar `onError`, cualquier fallo de la API (cuota,
+clave, red) se interpretaba como "respuesta vacía" y salía **`200` con
+cuerpo vacío** en vez de `429`/`502` — el AC de R3 habría fallado en
+producción pese a estar en verde el test unitario (el mock del test sí
+rechazaba el stream, algo que el SDK real ya no hace).
+
+Corrección aplicada en `handleChat`:
+
+- `streamText` recibe `onError` y guarda el error de cada intento.
+- Si el stream se cierra sin tokens: hay error capturado → se mapea con
+  `errorResponse` (cuota → `429`, resto → `502`); si no lo hay, es un
+  vacío legítimo → `200`.
+- El error por `onError` también alimenta el **fallback de modelos**:
+  antes, un modelo retirado cerraba el stream y se respondía `200` vacío
+  sin llegar a probar las reservas.
+- `errorResponse` mira además `statusCode === 429` además de los
+  patrones de texto.
+
+Dos tests nuevos bloquean el regreso (stream cerrado con error → `429`;
+modelo inexistente → reserva), y la corrección se verificó end-to-end
+con `pnpm dev` + `.env` (key inválida → `502` con mensaje accionable).

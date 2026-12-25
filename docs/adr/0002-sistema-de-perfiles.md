@@ -1,7 +1,7 @@
 # ADR-0002: Sistema de perfiles para la plantilla genérica
 
 - **Estado:** Aceptado
-- **Fecha:** 2026-06-25
+- **Fecha:** 2026-12-24
 - **Relacionado con:** Fase 1 del PRD (R1, R5)
 
 ## Contexto
