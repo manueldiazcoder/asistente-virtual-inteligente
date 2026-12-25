@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, type Plugin, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react-swc'
 import tailwindcss from '@tailwindcss/vite'
 
@@ -13,6 +13,11 @@ function devApi(): Plugin {
   return {
     name: 'dev-api',
     configureServer(server) {
+      // Vite no vuelca los archivos .env en process.env: loadEnv los lee
+      // con la misma prioridad que en el cliente (las variables del shell
+      // siguen ganando), así un .env funciona en `pnpm dev`.
+      const env = loadEnv(server.config.mode, server.config.envDir, '')
+
       server.middlewares.use(async (req, res, next) => {
         if (req.method !== 'POST' || req.url !== '/api/chat') return next()
 
@@ -37,9 +42,9 @@ function devApi(): Plugin {
           })
 
           const response = await handleChat(request, {
-            GEMINI_API_KEY: process.env.GEMINI_API_KEY,
-            MAX_OUTPUT_TOKENS: process.env.MAX_OUTPUT_TOKENS,
-            HISTORY_WINDOW: process.env.HISTORY_WINDOW,
+            GEMINI_API_KEY: env.GEMINI_API_KEY,
+            MAX_OUTPUT_TOKENS: env.MAX_OUTPUT_TOKENS,
+            HISTORY_WINDOW: env.HISTORY_WINDOW,
           })
           res.statusCode = response.status
           response.headers.forEach((value, key) => res.setHeader(key, value))
