@@ -6,9 +6,9 @@
  */
 
 import { useState } from "react";
-import type { Message } from "../domain/models";
-import { getAIService } from "../infrastructure/ai-service-adapter";
-import { activeProfile } from "../profiles";
+import type { Message } from "../domain/models.ts";
+import { getAIService } from "../infrastructure/ai-service-adapter.ts";
+import { activeProfile } from "../profiles/index.ts";
 
 export const useChatService = () => {
   const [messages, setMessages] = useState<Message[]>([

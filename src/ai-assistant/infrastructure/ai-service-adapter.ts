@@ -7,8 +7,8 @@
  * claro para mostrarlo en el chat.
  */
 
-import type { IAIService, Message } from "../domain/models";
-import { activeProfile } from "../profiles";
+import type { IAIService, Message } from "../domain/models.ts";
+import { activeProfile } from "../profiles/index.ts";
 
 class ProxyAIService implements IAIService {
   async sendMessage(

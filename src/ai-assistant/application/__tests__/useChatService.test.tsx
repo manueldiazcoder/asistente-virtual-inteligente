@@ -10,8 +10,8 @@
 
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
-import { useChatService } from "../useChatService";
-import { activeProfile } from "../../profiles";
+import { useChatService } from "../useChatService.ts";
+import { activeProfile } from "../../profiles/index.ts";
 
 const encoder = new TextEncoder();
 

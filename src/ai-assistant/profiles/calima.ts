@@ -1,4 +1,4 @@
-import type { AssistantProfile } from "../domain/models";
+import type { AssistantProfile } from "../domain/models.ts";
 
 /**
  * Perfil de ejemplo: asistente turístico para Calima Darién, Colombia.

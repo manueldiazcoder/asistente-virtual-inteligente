@@ -6,8 +6,8 @@
  * bundle del navegador: el servidor usa profiles/registry.ts.
  */
 
-import type { AssistantProfile } from "../domain/models";
-import { getProfile, profiles } from "./registry";
+import type { AssistantProfile } from "../domain/models.ts";
+import { getProfile, profiles } from "./registry.ts";
 
 export { getProfile, profiles };
 

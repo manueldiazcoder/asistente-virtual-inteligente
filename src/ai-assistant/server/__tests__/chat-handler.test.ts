@@ -13,8 +13,8 @@ import {
   HISTORY_WINDOW,
   MAX_OUTPUT_TOKENS,
   type DemoTiming,
-} from "../chat-handler";
-import { getProfile } from "../../profiles/registry";
+} from "../chat-handler.ts";
+import { getProfile } from "../../profiles/registry.ts";
 
 vi.mock("ai", () => ({ streamText: vi.fn() }));
 

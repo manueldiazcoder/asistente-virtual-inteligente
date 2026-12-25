@@ -15,7 +15,7 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { handleChat } from "../chat-handler";
+import { handleChat } from "../chat-handler.ts";
 
 const askOnce = async (apiKey: string): Promise<string> => {
   const response = await handleChat(

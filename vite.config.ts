@@ -27,7 +27,7 @@ function devApi(): Plugin {
 
           const { handleChat } = (await server.ssrLoadModule(
             '/src/ai-assistant/server/chat-handler.ts'
-          )) as typeof import('./src/ai-assistant/server/chat-handler')
+          )) as typeof import('./src/ai-assistant/server/chat-handler.ts')
 
           const request = new Request('http://localhost/api/chat', {
             method: 'POST',

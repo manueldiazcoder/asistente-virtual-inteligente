@@ -8,9 +8,9 @@ import {
   Bot,
   type LucideIcon,
 } from "lucide-react";
-import { useChatService } from "../../application/useChatService";
-import { activeProfile } from "../../profiles";
-import ChatBubble from "../components/ChatBubble";
+import { useChatService } from "../../application/useChatService.ts";
+import { activeProfile } from "../../profiles/index.ts";
+import ChatBubble from "../components/ChatBubble.tsx";
 
 /** Vocabulario de iconos del sidebar: el dominio solo maneja claves string. */
 const SIDEBAR_ICONS: Record<string, { icon: LucideIcon; tile: string }> = {

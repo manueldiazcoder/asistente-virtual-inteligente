@@ -1,7 +1,7 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import "./App.css";
-import Home from "./ai-assistant/presentation/pages/Home";
-import AssistantChat from "./ai-assistant/presentation/pages/AssistantChat";
+import Home from "./ai-assistant/presentation/pages/Home.tsx";
+import AssistantChat from "./ai-assistant/presentation/pages/AssistantChat.tsx";
 
 export default function App() {
   return (

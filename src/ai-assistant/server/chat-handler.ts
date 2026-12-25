@@ -22,20 +22,20 @@
 
 import { streamText } from "ai";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
-import { getProfile } from "../profiles/registry";
-import type { AssistantProfile } from "../domain/models";
+import { getProfile } from "../profiles/registry.ts";
+import type { AssistantProfile } from "../domain/models.ts";
 import {
   clientIp,
   consumeQuote,
   parseDailyLimit,
   type RateLimitEnv,
   type RateLimitResult,
-} from "./rate-limit";
+} from "./rate-limit.ts";
 import {
   buildModelErrorMessage,
   getModelCandidates,
   isModelNotFoundError,
-} from "../infrastructure/ai-models";
+} from "../infrastructure/ai-models.ts";
 
 /** Entorno que necesita el handler; lo aporta la entrada (api/ o el plugin). */
 export interface ChatEnv extends RateLimitEnv {

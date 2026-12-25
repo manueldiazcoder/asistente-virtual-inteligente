@@ -13,7 +13,7 @@ import {
   createUpstashStore,
   consumeQuote,
   DEFAULT_DAILY_LIMIT,
-} from "../rate-limit";
+} from "../rate-limit.ts";
 
 afterEach(() => {
   vi.unstubAllGlobals();

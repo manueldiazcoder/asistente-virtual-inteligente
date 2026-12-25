@@ -1,4 +1,4 @@
-import type { Message } from "../../domain/models";
+import type { Message } from "../../domain/models.ts";
 import { User, Bot, AlertTriangle } from "lucide-react";
 
 /**

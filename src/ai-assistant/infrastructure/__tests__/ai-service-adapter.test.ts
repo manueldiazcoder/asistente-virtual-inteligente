@@ -7,9 +7,9 @@
  */
 
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { getAIService } from "../ai-service-adapter";
-import { activeProfile } from "../../profiles";
-import type { Message } from "../../domain/models";
+import { getAIService } from "../ai-service-adapter.ts";
+import { activeProfile } from "../../profiles/index.ts";
+import type { Message } from "../../domain/models.ts";
 
 const buildMessage = (
   content: string,

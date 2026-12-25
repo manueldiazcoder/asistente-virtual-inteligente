@@ -12,7 +12,7 @@ import {
   isModelNotFoundError,
   buildModelErrorMessage,
   type RealProviderId,
-} from "../ai-models";
+} from "../ai-models.ts";
 
 const PROVIDERS: RealProviderId[] = ["openai", "claude", "gemini"];
 

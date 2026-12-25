@@ -10,9 +10,9 @@
  * aquí (ver guía "Crear un nuevo asistente" en el README).
  */
 
-import type { AssistantProfile } from "../domain/models";
-import { calima } from "./calima";
-import { generic } from "./generic";
+import type { AssistantProfile } from "../domain/models.ts";
+import { calima } from "./calima.ts";
+import { generic } from "./generic.ts";
 
 export const profiles: Record<string, AssistantProfile> = {
   calima,

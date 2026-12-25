@@ -1,4 +1,4 @@
-import type { AssistantProfile } from "../domain/models";
+import type { AssistantProfile } from "../domain/models.ts";
 
 /**
  * Perfil genérico: la plantilla sin personalizar.

@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { MessageSquare } from "lucide-react";
 import { useState } from "react";
-import { activeProfile } from "../../profiles";
+import { activeProfile } from "../../profiles/index.ts";
 
 export default function Home() {
   const [showInfo, setShowInfo] = useState(true);
