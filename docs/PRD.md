@@ -159,7 +159,7 @@ El objetivo del proyecto cambia: quiere ser **una plantilla/demo de tus habilida
 |---|---|---|---|
 | 1 | ~~Límite exacto de rate limit~~ **Resuelta (2026-12-24): 30 consultas/día por IP**, ventana diaria para no cortar sesiones de prueba; los caps de R7 mantienen el costo en ~60k tokens/día | Stakeholder (yo) | ~~Sí~~ **Resuelta** |
 | 2 | ~~Fail-open vs fail-closed si Upstash no responde~~ **Resuelta (2026-12-25): fail-open con `console.warn`** — el techo de costo real es el free tier de Gemini + los topes de R7 (ADR-0005) | ~~Engineering~~ ADR-0005 | ~~No~~ **Resuelta** |
-| 3 | ¿Selector de perfiles visible en v1 o a P1? — propongo **P1** | Stakeholder | No |
+| 3 | ~~¿Selector de perfiles visible en v1 o a P1?~~ **Resuelta (2026-12-25): P1** — implementado en la Fase 5 (selector en la UI, conversación reiniciada al cambiar) | Stakeholder | ~~No~~ **Resuelta** |
 | 4 | ~~¿Nombre visible de la plantilla en el README (p. ej. "Asistente Base")?~~ **Resuelta (2026-12-25): «Asistente Base»** — coherente con los textos demo y los ADRs, en español | Stakeholder | ~~No~~ **Resuelta** |
 | 5 | ~~Límite de duración (`maxDuration`) de la function~~ **Resuelta (2026-12-24): sin `maxDuration` propio** — runtime Node y el valor por defecto del plan Hobby (300 s) bastan para respuestas de ≤300 tokens | ~~Engineering~~ ADR-0003 | ~~No, para Fase 2~~ **Resuelta** |
 
@@ -175,4 +175,4 @@ El objetivo del proyecto cambia: quiere ser **una plantilla/demo de tus habilida
 
 Sin fechas duras: proyecto personal; el driver externo es la integración futura en el portafolio (P2).
 
-**Estado (2026-12-25):** Fases 1–4 completas y verificadas — 20/20 criterios de aceptación marcados, suite de 43 tests + lint + build en verde y verificación E2E por fase (proxy streaming, `429` por cupo, `docker compose up` vía `node server.ts`). Pendiente de aprobación del stakeholder: Fase 5 (pulido P1). Nota: la imagen Docker no se compiló en el entorno de desarrollo (sin daemon); el primer `docker compose up --build` la construye.
+**Estado (2026-12-25):** Fases 1–4 completas y verificadas — 20/20 criterios de aceptación marcados, suite de 52 tests + lint + build en verde y verificación E2E por fase (proxy streaming, `429` por cupo, `docker compose up` vía `node server.ts`). **Fase 5 en curso:** selector de perfiles y CI (GitHub Actions) completos; quedan pendientes de decisión los P1 restantes (telemetría, límites por perfil, preguntas sugeridas). Nota: la imagen Docker no se compiló en el entorno de desarrollo (sin daemon); el primer `docker compose up --build` la construye.
