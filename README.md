@@ -1,4 +1,4 @@
-# Calima IA 🤖
+# Asistente Base 🤖
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-20232A?logo=react&logoColor=61DAFB)](https://reactjs.org/)
@@ -6,107 +6,139 @@
 [![Vitest](https://img.shields.io/badge/Vitest-729B1B?logo=vitest&logoColor=white)](https://vitest.dev/)
 [![License](https://img.shields.io/badge/License-Custom-red.svg)](LICENSE)
 
-**Asistente turístico con IA para Calima Darién, Colombia.** Un chatbot que responde a los visitantes —con la voz de un guía local— preguntas sobre vientos y deportes náuticos, alojamiento, gastronomía y cultura, en streaming token a token y con soporte de OpenAI, Anthropic Claude y Google Gemini.
+**Plantilla de asistente virtual con IA, lista para personalizar.** Incluye un perfil de ejemplo real —**Calima Darién**, un asistente turístico para visitantes del Lago Calima (Valle del Cauca, Colombia)— que demuestra lo que la plantilla puede hacer: streaming token a token, límite de consultas por IP, modo demo sin costo y despliegue con un solo comando.
 
-![Calima IA respondiendo una consulta de alojamiento con Gemini](docs/screenshots/chat-gemini-response.png)
+![Asistente respondiendo una consulta en streaming](docs/screenshots/chat-gemini-response.png)
 
-*Calima IA respondiendo en streaming una consulta real de alojamiento: opciones por rango de precio, con ubicaciones exactas.*
+*El perfil de ejemplo respondiendo en streaming: el system prompt del perfil aporta todo el conocimiento del tema; el código no cambia.*
 
-> **Lo esencial en 30 segundos:** corre **sin API key ni configuración** en modo demo → [Puesta en marcha](#-puesta-en-marcha).
+> **Lo esencial en 30 segundos:** `docker compose up --build` → [http://localhost:8080](http://localhost:8080). Sin instalar Node, sin cuentas, sin API key (modo demo). ¿Prefieres desarrollo local? `pnpm install && pnpm dev`.
 
 ## 📑 Índice
 
-- [¿Qué es y por qué existe?](#-qué-es-y-por-qué-existe)
+- [Qué es](#-qué-es)
 - [Características](#-características)
-- [Capturas](#-capturas)
 - [Puesta en marcha](#-puesta-en-marcha)
+- [Crear un nuevo asistente](#-crear-un-nuevo-asistente)
 - [Cómo funciona](#-cómo-funciona)
 - [Arquitectura](#-arquitectura)
-- [Modelos configurados](#-modelos-configurados)
+- [Configuración](#-configuración)
+- [Límite de consultas](#-límite-de-consultas)
 - [Tests](#-tests)
+- [Despliegue](#-despliegue)
 - [Estado, limitaciones y roadmap](#-estado-limitaciones-y-roadmap)
 - [Tecnologías](#-tecnologías)
-- [Contribuciones](#-contribuciones)
 
-## 📌 ¿Qué es y por qué existe?
+## 📌 Qué es
 
-**Calima Darién** es un municipio del Valle del Cauca (Colombia) alrededor del Lago Calima, conocido por sus vientos constantes: cada año recibe visitantes de todo el mundo que llegan a practicar kitesurf y windsurf, y a descansar a orillas del lago.
+Este repositorio tiene **dos lecturas**:
 
-Esos visitantes llegan con el mismo tipo de dudas muy concretas: *¿cómo están los vientos hoy?, ¿dónde dormir según mi presupuesto?, ¿qué debo probar para comer?, ¿qué hago si llueve?*. Hoy esa información vive dispersa en blogs, grupos de Facebook y recomendaciones de hoteleros.
+1. **Una plantilla** (`Asistente Base`): arquitectura hexagonal, sistema de perfiles, endpoint único de chat con streaming, límite de consultas por IP y modo demo. Todo desacoplado del tema concreto: el código no menciona ningún asistente en particular.
+2. **Un ejemplo** (`Calima Darién`): un perfil completo dentro de `src/ai-assistant/profiles/` con el conocimiento de un destino turístico real —vientos, deportes náuticos, alojamiento con rangos de precio, gastronomía y cultura— para mostrar la plantilla funcionando de punta a punta.
 
-**Calima IA centraliza esas respuestas en un chat** afinado con un *system prompt* que contiene el conocimiento local (deportes náuticos, gastronomía, cultura, hospedaje con rangos de precio y datos prácticos), de modo que cualquier visitante pueda preguntar y recibir una respuesta específica, con ubicaciones y precios estimados.
-
-En términos técnicos, este proyecto es una **SPA en React + TypeScript** que demuestra:
-
-- integración **multi-proveedor de LLMs** (OpenAI, Claude, Gemini) detrás de una misma interfaz;
-- **streaming** de respuestas con la Vercel AI SDK;
-- **arquitectura en capas** con dependencias apuntando hacia adentro;
-- una estrategia de **resiliencia ante la retirada de modelos** por parte de los proveedores.
-
-**Qué no es:** no es un asistente general (su conocimiento está acotado a Calima), no hay backend —todo ocurre en el navegador— y no almacena conversaciones.
+**Qué no es:** no es un SaaS con usuarios ni base de datos (no guarda conversaciones), no es multi-proveedor (habla con Google Gemini desde el servidor) y no necesita cuenta ni tarjeta para probarlo (modo demo).
 
 ## ✨ Características
 
-- 🧪 **Modo demo sin API key** — funciona *out of the box*: respuestas simuladas con streaming falso, para probar la experiencia completa sin costo ni configuración.
-- 🤖 **Tres proveedores de IA reales** — OpenAI, Anthropic Claude y Google Gemini, seleccionables en caliente desde el modal de configuración.
-- ⚡ **Streaming token a token** — la respuesta se pinta en tiempo real mientras el modelo la genera.
-- 🔐 **Bring Your Own Key (BYOK)** — cada usuario usa su propia API key; no hay backend ni almacenamiento de secretos.
-- 🛡️ **Cadena de reservas de modelos** — si un proveedor retira un modelo, se intenta automáticamente el siguiente; si se agotan, el error dice exactamente qué archivo cambiar.
-- 🧱 **Arquitectura en capas** — `domain` / `application` / `infrastructure` / `presentation`, con reglas de dependencia claras.
+- 🧪 **Modo demo sin API key** — funciona *out of the box*: respuestas simuladas con streaming falso, costo $0.
+- 🐳 **`docker compose up`** — un comando levanta la app completa sin instalar nada (ADR-0004).
+- 🧑‍🤝‍🧑 **Sistema de perfiles** — cada asistente es un archivo de configuración (texto + system prompt); cambiar de asistente no toca la lógica (ADR-0002).
+- ⚡ **Streaming token a token** — la respuesta se pinta en tiempo real vía el endpoint único `POST /api/chat`.
+- 🤖 **Gemini server-side** — la API key vive en el servidor, nunca en el navegador (ADR-0003).
+- 🛡️ **Cadena de reservas de modelos** — si Google retira un modelo, se intenta el siguiente; el error dice exactamente qué archivo cambiar.
+- 🚦 **Límite de 30 consultas/día por IP** — ventana diaria, configurable por env var, con Upstash Redis opcional en producción (ADR-0005).
+- 💰 **Topes de costo por consulta** — longitud de respuesta e historial configurables (R7).
+- 🧱 **Arquitectura hexagonal** — `domain` / `application` / `infrastructure` / `presentation` + `server/`, con dependencias apuntando hacia adentro.
 - 📱 **Responsive** — sidebar contextual en escritorio, chat a pantalla completa en móvil.
-- 🧪 **Suite de tests** — 10 pruebas de unidad sin red ni API key + *smoke tests* opt-in contra los proveedores reales.
 
 ## 📸 Capturas
 
 | | |
 |:---:|:---:|
-| ![Landing de Calima IA](docs/screenshots/home.png) | ![Chat con mensaje de bienvenida](docs/screenshots/chat-welcome-modal.png) |
+| ![Landing con el perfil de Calima](docs/screenshots/home.png) | ![Chat con mensaje de bienvenida](docs/screenshots/chat-welcome-modal.png) |
 | **Landing** | **Chat con bienvenida** |
-| ![Modal de configuración de proveedor y API key](docs/screenshots/settings-provider.png) | ![Respuesta de Gemini en el chat](docs/screenshots/chat-gemini-response.png) |
-| **Configuración: proveedor + API key** | **Respuesta real de Gemini** |
+
+*Las capturas muestran el perfil de ejemplo `calima`; la plantilla se ve idéntica con el perfil que tú configures.*
 
 ## 🚀 Puesta en marcha
 
-### Requisitos
+### Opción A — Docker (recomendada: sin instalar nada)
 
-- **Node.js 20+** y **pnpm** (`corepack enable pnpm` o `npm install -g pnpm`)
-- *(Opcional)* una API key de OpenAI, Anthropic o Google para el modo real
-- *(Opcional)* el repo incluye un [`.devcontainer`](.devcontainer/devcontainer.json) con Node 20, pnpm y extensiones, para abrirlo en Codespaces o VS Code Dev Containers
+Requisito único: [Docker](https://docs.docker.com/get-docker/) con el plugin Compose.
 
-### 1. Modo demo (sin API key)
+```bash
+git clone <tu-repo> asistente-virtual-inteligente
+cd asistente-virtual-inteligente
+docker compose up --build
+```
+
+Abre [http://localhost:8080](http://localhost:8080). Sin `.env` corre en **modo demo**; para respuestas reales copia `.env.example` a `.env` y pon `GEMINI_API_KEY` (ver [Configuración](#-configuración)).
+
+### Opción B — Desarrollo local
+
+Requisitos: **Node.js 22.18+** (el mini-servidor usa TypeScript nativo de Node) y **pnpm** (`corepack enable pnpm`).
 
 ```bash
 pnpm install
-pnpm dev
+pnpm dev          # http://localhost:5173
 ```
 
-Abre [http://localhost:5173](http://localhost:5173), entra a **Ir al Chat** y deja el proveedor en **🧪 Demo Mock** (viene seleccionado por defecto). El asistente responde con guiones preescritos que imitan el streaming real.
+### Opción C — Codespaces / Dev Containers
 
-### 2. Modo real con tu API key (opcional)
-
-1. Consigue una key:
-
-   | Proveedor | Dónde conseguirla | Costo |
-   |---|---|---|
-   | Google Gemini | [aistudio.google.com/apikey](https://aistudio.google.com/apikey) | Tier gratuito disponible |
-   | OpenAI | [platform.openai.com/api-keys](https://platform.openai.com/api-keys) | Pago por uso |
-   | Anthropic | [console.anthropic.com](https://console.anthropic.com) | Pago por uso |
-
-2. En la app: **Configuración** → elige el proveedor → pega la key → **Guardar Configuración**. El sidebar muestra el modo activo.
-
-> 💡 Si solo quieres probar, crea una key temporal en Gemini (tier gratuito), úsala y bórrala.
+El repo incluye un [`.devcontainer`](.devcontainer/devcontainer.json) (Node 22 + pnpm + extensiones) con `postCreateCommand` automático: ábrelo en Codespaces o VS Code Dev Containers y ejecuta `pnpm dev`.
 
 ### Comandos útiles
 
 | Comando | Qué hace |
 |---|---|
-| `pnpm dev` | Servidor de desarrollo (Vite) |
+| `docker compose up --build` | App completa en `http://localhost:8080` |
+| `pnpm dev` | Servidor de desarrollo (Vite, con `/api/chat` en proceso) |
 | `pnpm build` | Build de producción (`tsc -b && vite build`) |
-| `pnpm preview` | Sirve el build de producción en local |
+| `pnpm start` | Sirve el build con el mini-servidor (`node server.ts`, puerto 8080) |
 | `pnpm lint` | ESLint sobre todo el repo |
 | `pnpm test` | Suite de unidad (sin red ni API key) |
 | `pnpm test:watch` | Tests en modo watch |
-| `pnpm test:smoke` | Una pregunta real por proveedor (requiere API key) |
+| `pnpm test:smoke` | Una pregunta real a Gemini (requiere `GEMINI_API_KEY`) |
+
+## 🧑‍🎨 Crear un nuevo asistente
+
+Todo el conocimiento de un asistente vive en **un solo archivo de perfil**. Pasos:
+
+**1. Copia la plantilla del perfil genérico:**
+
+```bash
+cp src/ai-assistant/profiles/generic.ts src/ai-assistant/profiles/mi-asistente.ts
+```
+
+**2. Edita `mi-asistente.ts`:** cambia `id`, los textos visibles (`name`, `tagline`, `welcomeMessage`, …) y, sobre todo, **`systemPrompt`** — ahí va el conocimiento del tema: datos, reglas de tono, límites de lo que debe responder. Las `demoReplies` son las respuestas del modo demo (sin API key).
+
+**3. Regístralo** en `src/ai-assistant/profiles/registry.ts` (el registro del servidor) — importa el perfil y añádelo al objeto `registry`:
+
+```ts
+import { miAsistente } from "./mi-asistente.ts";
+
+export const registry = {
+  calima,
+  generic,
+  miAsistente,   // ← disponible para el servidor y el cliente
+} as const;
+```
+
+**4. Selecciona el perfil visible** con `VITE_ACTIVE_PROFILE` en tu `.env`:
+
+```bash
+VITE_ACTIVE_PROFILE=mi-asistente
+```
+
+**5. Verifica:**
+
+```bash
+pnpm test && pnpm lint && pnpm dev
+```
+
+El registro es el **único** punto de declaración (ADR-0002): el servidor (`/api/chat`) y el cliente leen de ahí, así que no hay más cables que tendir. Un grep por el nombre de tu asistente fuera de `profiles/` debe dar 0 resultados — esa es la prueba de que la plantilla sigue desacoplada.
+
+> 💡 **Consejo:** escribe el `systemPrompt` como un *briefing* a una persona: quién es, qué sabe, cómo debe responder (extensión, tono, idioma) y qué **no** debe inventar. En el perfil de ejemplo verás un sistema de secciones completo.
 
 ## ⚙️ Cómo funciona
 
@@ -117,123 +149,139 @@ Abre [http://localhost:5173](http://localhost:5173), entra a **Ir al Chat** y de
  │  Usuario   │  escribe en el chat
  └─────┬──────┘
        ▼
- useChatService (application)      crea el Message, marca "cargando" y
-       │                            agrega la burbuja del asistente vacía
+ useChatService (application)      crea el Message y la burbuja vacía
+       │
        ▼
- getAIService(provider)            fábrica en infrastructure:
-       │                            mock     → MockAIService
-       │                            openai | claude | gemini → VercelSDKService
+ POST /api/chat  {profileId, messages}          ← único endpoint (ADR-0003)
+       │
        ▼
- streamText({...}) (Vercel AI SDK) envía el system prompt (conocimiento de
-       │                            Calima) + el historial al proveedor
-       │   ── token ── token ──▶
+ rate-limit.ts                     1) consume el cupo diario de la IP;
+       │                           sin cupo → 429 con retryAfter
        ▼
- onToken(token)                    concatena cada fragmento en el estado
+ getProfile(profileId)             2) carga el system prompt del perfil
+       │
        ▼
- React re-renderiza                el mensaje aparece en pantalla en vivo
+ streamText (AI SDK v5 → Gemini)   3) prompt + últimos N mensajes del
+       │   ── token ── token ──▶     historial (ventana configurable)
+       ▼
+ flujo HTTP en streaming           el cliente pinta en vivo
 ```
+
+### Tres entradas, un solo handler
+
+`handleChat(request, env)` es el corazón, y corre en tres sitios sin cambiar:
+
+| Entrada | Comando | Puerto |
+|---|---|---|
+| Vite (desarrollo) | `pnpm dev` | 5173 |
+| Vercel (producción) | `api/chat.ts` | — |
+| Mini-servidor del contenedor | `pnpm start` / `docker compose up` | 8080 |
+
+Cada entrada declara qué variables de entorno reenvía (inyección de dependencias): la lógica nunca lee `process.env` directamente.
 
 ### Base de conocimiento: el system prompt
 
-El "cerebro" del asistente vive en `src/ai-assistant/infrastructure/system-prompts.ts`: un *system prompt* con el conocimiento obligatorio (deportes náuticos, gastronomía, cultura, hospedaje con rangos de precio, datos prácticos) y reglas de comportamiento (tono local, ubicaciones específicas, precios estimados). No hay base de datos vectorial: a esta escala, el dominio se inyecta directo en el prompt.
+No hay base de datos vectorial: a esta escala, el dominio se inyecta directo en el prompt del perfil (`systemPrompt`). Es la pieza que convierte la plantilla en un asistente de cualquier tema.
 
 ### Modelos con cadena de reservas
 
-Los IDs de modelo se declaran **una sola vez** (ver [Modelos configurados](#-modelos-configurados)). Al enviar un mensaje se intenta el modelo preferido; si la API responde que ese modelo ya no existe, se baja a la siguiente reserva antes de fallar. Otros fallos (clave inválida, sin saldo, red) no se confunden con errores de modelo y se propagan de inmediato.
-
-### Seguridad: Bring Your Own Key (BYOK)
-
-La app **no tiene backend**: las API keys las ingresa cada usuario en el modal de configuración y:
-
-- viven solo en el estado de React (memoria del navegador) — no hay `localStorage`, cookies ni persistencia;
-- se envían **directamente desde el navegador** al proveedor elegido;
-- el proyecto no las guarda ni las reenvía a ningún servidor propio.
-
-![Modal informativo sobre el manejo de API keys](docs/screenshots/home-info-modal.png)
-
-*La app informa al usuario final cómo se manejan sus claves antes de que empiece a chatear.*
+Los IDs de modelo se declaran **una sola vez** en `src/ai-assistant/infrastructure/ai-models.ts`. Al enviar un mensaje se intenta el modelo preferido (`gemini-flash-latest`, alias oficial que Google actualiza solo); si la API responde que ya no existe, se baja a la siguiente reserva. Otros fallos (clave inválida, sin cuota, red) no se confunden con errores de modelo: se propagan con un mensaje accionable (`502` con el archivo a editar) o con `429` cuando se trata de cuota.
 
 ## 🏗️ Arquitectura
 
-El código sigue **Clean Architecture** aplicada de forma práctica, con la estructura organizada por dominio: la primera mirada a `src/` muestra de qué trata el proyecto, no con qué tecnología está escrito.
-
 ```text
 src/ai-assistant/
-├── domain/           # Modelos y tipos puros — Message, AIConfig, IAIService.
-│                     # Sin dependencias de React, del SDK ni de nada externo.
-├── application/      # Casos de uso — useChatService: estado del chat,
-│                     # validación de keys, orquestación del streaming.
-├── infrastructure/   # Adaptadores — servicios de IA (mock/real), registro de
-│                     # modelos, system prompt y datos del demo.
-└── presentation/     # UI React — páginas (Home, AssistantChat) y
-                      # componentes (ChatBubble, SettingsModal).
+├── domain/           # Modelos y tipos puros — Message, AssistantProfile,
+│                     # IAIService. Sin dependencias de nada externo.
+├── application/      # Casos de uso — useChatService: estado del chat y
+│                     # orquestación del streaming.
+├── infrastructure/   # Adaptadores — ProxyAIService (Gemini vía /api/chat),
+│                     # registro de modelos, datos del demo.
+├── presentation/     # UI React — páginas (Home, AssistantChat) y componentes.
+├── profiles/         # Perfiles: generic.ts (plantilla), calima.ts (ejemplo),
+│                     # registry.ts (registro del servidor) e index.ts
+│                     # (fachada del cliente, única que lee import.meta.env).
+└── server/           # Núcleo server-side — chat-handler.ts (handleChat),
+                      # rate-limit.ts (cupos por IP) y sus tests.
+
+api/chat.ts           # Entrada Vercel Serverless Functions.
+server.ts             # Entrada mini-servidor del contenedor (Node puro).
 ```
 
-**Regla de dependencias:** las dependencias apuntan hacia adentro. `domain` no importa de nadie; `presentation` habla con `application` a través de hooks; `application` se apoya en el contrato `IAIService` (definido en `domain`) y en la fábrica de `infrastructure`. Un proveedor nuevo se agrega implementando `IAIService`, sin tocar el dominio ni la UI.
+**Regla de dependencias:** las dependencias apuntan hacia adentro. `domain` no importa de nadie; el servidor no conoce React; el cliente solo importa `profiles/index.ts`, nunca `registry.ts` ni nada de `server/`. Un asistente nuevo es un archivo de perfil; un proveedor nuevo se implementa tras el contrato `IAIService`.
 
-**Por qué importa:**
+**Por qué importa:** cambiar de tema no toca la lógica; cambiar de infraestructura (Vercel → contenedor) no toca el dominio; el modo demo y el real son intercambiables detrás de la misma interfaz.
 
-- Cambiar de proveedor de IA o de librería de UI no toca el núcleo.
-- La lógica de negocio se testea sin renderizar componentes.
-- El modo demo y el modo real son intercambiables detrás de la misma interfaz.
+## ⚙️ Configuración
 
-## 🧠 Modelos configurados
+Todas las variables son **opcionales**: sin nada configurado, la app corre en modo demo con cupo de 30/día. Copia `.env.example` a `.env` para empezar.
 
-Los IDs de modelo viven en un solo archivo:
-`src/ai-assistant/infrastructure/ai-models.ts`. Cada proveedor tiene un modelo
-preferido y una cadena de reservas: si la API responde que el modelo no existe,
-se intenta la siguiente reserva antes de fallar.
+| Variable | Default | Qué hace |
+|---|---|---|
+| `GEMINI_API_KEY` | *(vacío)* | Key de [Google AI Studio](https://aistudio.google.com/apikey) (gratis). Sin ella: modo demo. |
+| `VITE_ACTIVE_PROFILE` | `calima` | Perfil visible en la UI (solo afecta al cliente). |
+| `RATE_LIMIT_PER_DAY` | `30` | Consultas permitidas por IP al día. `0` desactiva el límite. |
+| `UPSTASH_REDIS_REST_URL` / `_TOKEN` | *(vacío)* | Upstash Redis REST para que el cupo sobreviva entre instancias serverless. Sin ellas: contador en memoria. |
+| `MAX_OUTPUT_TOKENS` | `300` | Tope de tokens de salida por consulta (control de costo, R7). |
+| `HISTORY_WINDOW` | `10` | Últimos mensajes del historial que se envían al modelo (R7). |
+| `PORT` | `8080` | Puerto del mini-servidor (`server.ts`). |
 
-| Proveedor | Preferido (oct 2026) | Nota |
-| --- | --- | --- |
-| OpenAI | `gpt-5.1-chat-latest` | alias de Chat Completions que OpenAI actualiza solo |
-| Claude | `claude-sonnet-5-5` | snapshot fijo, retiro comprometido no antes de sept 2027 |
-| Gemini | `gemini-flash-latest` | alias oficial de Google, siempre el último Flash |
+## 🚦 Límite de consultas
 
-Si un proveedor retira un modelo, el error dice exactamente qué archivo abrir,
-qué campo cambiar y a dónde mirar los IDs vigentes. No hace falta buscar en el
-resto del código.
+Implementa ADR-0005 (ver `docs/adr/0005-rate-limit-por-ip.md`):
+
+- **Ventana diaria fija en UTC**: la clave incluye la fecha y expira a medianoche.
+- El cupo se consume **antes** de tocar el cuerpo de la petición ni al proveedor: sin cupo, ni siquiera se llama al modelo.
+- `429` con `{error, retryAfter}` y cabeceras `Retry-After` / `X-RateLimit-*`; el chat traduce la espera a un mensaje amable (*"Inténtalo en ~5 h"*).
+- **Fail-open**: si Upstash no responde, la consulta pasa igual y se avisa por log — la disponibilidad manda sobre el conteo.
 
 ## 🧪 Tests
 
 ```bash
-pnpm test          # 10 tests de unidad, sin red ni API key
-pnpm test:watch    # modo watch
-pnpm test:smoke    # una pregunta real por proveedor (requiere API key)
+pnpm test          # 43 tests de unidad, sin red ni API key
+pnpm test:smoke    # una pregunta real a Gemini (requiere GEMINI_API_KEY)
 ```
 
-La suite cubre solo lo que puede romperse y conviene atrapar antes:
+La suite cubre lo que puede romperse y conviene atrapar antes:
 
-- **Registro de modelos** (`ai-models.test.ts`): cada proveedor tiene modelo
-  preferido y reserva, los errores de modelo de las tres APIs se reconocen, un
-  fallo de clave o cuota no se confunde con un error de modelo, y el mensaje de
-  agotar reservas dice qué archivo abrir.
-- **Adaptador** (`ai-service-adapter.test.ts`): la fábrica devuelve el servicio
-  correcto, el modo demo transmite sin API key, y el servicio real avisa si
-  falta la clave antes de llamar a la API.
-- **Hook del chat** (`useChatService.test.tsx`): el saludo inicial, la respuesta
-  del modo demo se acumula en streaming, y una clave faltante se avisa en el
-  chat en vez de lanzar una excepción.
-- **Smoke** (`providers.smoke.test.ts`): una pregunta real por proveedor. Los
-  proveedores sin API key se omiten, no fallan.
+- **Rate limit** (`rate-limit.test.ts`): ventana UTC, TTL, IPs independientes, almacén de memoria, pipeline de Upstash y política fail-open.
+- **Handler** (`chat-handler.test.ts`): validación, ventana de historial, tope de salida, cupo por IP **antes** del proveedor, mapeo de errores del SDK v5 a `429`/`502` y modo demo.
+- **Registro de modelos** (`ai-models.test.ts`): cadena de reservas y mensajes accionables.
+- **Adaptador y hook** (`ai-service-adapter.test.ts`, `useChatService.test.tsx`): fábrica, streaming del demo y errores legibles en el chat.
+- **Smoke** (`chat.smoke.test.ts`): una pregunta real a Gemini. Sin key se omite, no falla.
+
+## 🚀 Despliegue
+
+### Vercel (producción)
+
+1. Importa el repo en Vercel — detecta `api/chat.ts` como Serverless Function y el build de Vite para el cliente.
+2. Añade `GEMINI_API_KEY` (y opcionalmente el resto de variables) en *Project → Settings → Environment Variables*.
+3. *(Opcional)* Añade la integración [Upstash for Vercel](https://upstash.com): crea las dos variables `UPSTASH_REDIS_REST_*` con nombres estándar y el cupo pasa a ser persistente.
+
+### Cualquier host con Docker
+
+```bash
+docker compose up --build   # sirve cliente + API en el puerto 8080
+```
 
 ## 📊 Estado, limitaciones y roadmap
 
-**Estado:** MVP funcional, con la suite de unidad en verde (10 pruebas).
+**Estado:** plantilla funcional con la suite en verde (43 pruebas), desplegable en Vercel y ejecutable con un solo comando Docker.
 
 **Limitaciones conocidas:**
 
-- El "Reporte Vientos" del sidebar es **contenido estático**: no consume una API de clima en vivo.
-- No hay persistencia: la conversación y la configuración se pierden al recargar la página.
 - El modo demo responde con guiones preescritos; no ejecuta IA real.
+- No hay persistencia: la conversación se pierde al recargar.
+- El contador en memoria (sin Upstash) no comparte cupo entre instancias serverless.
+- El "Reporte Vientos" del sidebar de Calima es contenido estático, no consume una API de clima.
 - Sin integración continua (CI) por ahora.
 
 **Roadmap propuesto:**
 
-- [ ] Despliegue público (Vercel) y link de demo en este README
+- [ ] Selector de perfiles en la UI (P1, pregunta #3 del PRD)
 - [ ] GitHub Actions: `lint` + `test` en cada PR
+- [ ] Despliegue público y link de demo en este README
 - [ ] Reporte de vientos real (API meteorológica)
-- [ ] Persistencia de la conversación (`localStorage`)
 
 ## 🛠️ Tecnologías
 
@@ -243,18 +291,24 @@ La suite cubre solo lo que puede romperse y conviene atrapar antes:
 | Build | Vite 7 |
 | Estilos | Tailwind CSS 4 |
 | Routing | React Router 7 |
-| IA | Vercel AI SDK 5 (`@ai-sdk/openai`, `@ai-sdk/anthropic`, `@ai-sdk/google`) |
+| IA | Vercel AI SDK 5 + `@ai-sdk/google` (Gemini) |
+| Backend | Vercel Serverless Functions (`api/chat.ts`) y mini-servidor Node (`server.ts`) |
+| Rate limit | Upstash Redis REST (sin SDK) o memoria en proceso |
+| Entorno | Docker / Compose + Dev Containers |
 | Tests | Vitest 5 + Testing Library |
 | Lint | ESLint 9 + typescript-eslint |
 | Iconos | lucide-react |
 
-## 🤝 Contribuciones
+## 📚 Documentación
 
-Si quieres contribuir:
+- [`docs/PRD.md`](docs/PRD.md) — requisitos, 5 fases y criterios de aceptación.
+- [`docs/adr/`](docs/adr/) — registros de decisión: arquitectura hexagonal (0001), perfiles (0002), Gemini server-side (0003), contenedores (0004) y rate limit (0005).
+
+## 🤝 Contribuciones
 
 1. Fork el repo
 2. Crea una branch: `git checkout -b feature/nueva-funcion`
-3. Commit: `git commit -m 'Agrega nueva funcion'`
+3. Commit: `git commit -m 'feat: Agrega nueva funcion'`
 4. Push: `git push origin feature/nueva-funcion`
 5. Abre un Pull Request
 
