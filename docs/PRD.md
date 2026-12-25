@@ -158,10 +158,10 @@ El objetivo del proyecto cambia: quiere ser **una plantilla/demo de tus habilida
 | # | Pregunta | ¿Quién resuelve? | Bloqueante |
 |---|---|---|---|
 | 1 | ~~Límite exacto de rate limit~~ **Resuelta (2026-12-24): 30 consultas/día por IP**, ventana diaria para no cortar sesiones de prueba; los caps de R7 mantienen el costo en ~60k tokens/día | Stakeholder (yo) | ~~Sí~~ **Resuelta** |
-| 2 | Fail-open vs fail-closed si Upstash no responde — propongo **fail-open con log** para no romper la demo | Engineering | No |
+| 2 | ~~Fail-open vs fail-closed si Upstash no responde~~ **Resuelta (2026-12-25): fail-open con `console.warn`** — el techo de costo real es el free tier de Gemini + los topes de R7 (ADR-0005) | ~~Engineering~~ ADR-0005 | ~~No~~ **Resuelta** |
 | 3 | ¿Selector de perfiles visible en v1 o a P1? — propongo **P1** | Stakeholder | No |
 | 4 | ¿Nombre visible de la plantilla en el README (p. ej. "Asistente Base")? | Stakeholder | No |
-| 5 | Límite de duración (`maxDuration`) de la function según longitud de respuestas — verificar límites del plan Hobby al implementar | Engineering | No, para Fase 2 |
+| 5 | ~~Límite de duración (`maxDuration`) de la function~~ **Resuelta (2026-12-24): sin `maxDuration` propio** — runtime Node y el valor por defecto del plan Hobby (300 s) bastan para respuestas de ≤300 tokens | ~~Engineering~~ ADR-0003 | ~~No, para Fase 2~~ **Resuelta** |
 
 ## Plan por fases
 
@@ -169,8 +169,8 @@ El objetivo del proyecto cambia: quiere ser **una plantilla/demo de tus habilida
 |---|---|---|---|
 | **1. Extracción de perfiles** | R1 + R5: motor vs configuración, `calima` y `generic`, mock y sidebar desde perfil | — | App idéntica, Calima es 100% config |
 | **2. Proxy + fin del BYOK** | R2 + R4 + R7: endpoint streaming en Vercel, adaptador cliente, retirada de keys, caps de costo | Fase 1 | Keys server-side, app sin BYOK, costos acotados |
-| **3. Rate limiting** | R3: Upstash, 429 amigable, límites por env var, tests | Fase 2 | Disponibilidad protegida en producción |
-| **4. Documentación** | R6: README plantilla+ejemplo, guía de perfiles, screenshots | Fase 2 (solapa con 3) | Repo listo para mostrar |
+| **3. Rate limiting** | R3: Upstash (REST, sin SDK) o memoria, fail-open, 429 amigable, límites por env var, tests — ADR-0005 | Fase 2 | Disponibilidad protegida en producción |
+| **4. Documentación y ejecución** | R6 + ADR-0004: README plantilla+ejemplo, guía de perfiles, screenshots, Devcontainer y Dockerfile (`docker compose up`) | Fase 2 (solapa con 3) | Repo listo para mostrar y ejecutar sin instalar nada |
 | **5. Pulido P1** | Selector de perfiles, CI, telemetría | Fase 3 | Demo viviente + CI verde |
 
 Sin fechas duras: proyecto personal; el driver externo es la integración futura en el portafolio (P2).
