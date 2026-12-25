@@ -1,0 +1,19 @@
+# Asistente Base — un solo comando, sin instalar nada (ADR-0004):
+#   docker compose up --build        →  http://localhost:8080
+#
+# Las variables se leen del .env de la raíz (copia .env.example) y se
+# inyectan aquí. Sin nada configurado: modo demo, $0 de costo.
+services:
+  asistente:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      RATE_LIMIT_PER_DAY: ${RATE_LIMIT_PER_DAY:-30}
+      MAX_OUTPUT_TOKENS: ${MAX_OUTPUT_TOKENS:-300}
+      HISTORY_WINDOW: ${HISTORY_WINDOW:-10}
+      UPSTASH_REDIS_REST_URL: ${UPSTASH_REDIS_REST_URL:-}
+      UPSTASH_REDIS_REST_TOKEN: ${UPSTASH_REDIS_REST_TOKEN:-}
+    restart: unless-stopped

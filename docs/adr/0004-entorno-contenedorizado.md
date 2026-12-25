@@ -48,3 +48,32 @@ Dos piezas, estándar de la industria:
 - ✘ El build multi-etapa añade 1–2 minutos al build de CI.
 - ✘ El mini-servidor local es código propio a mantener (limitado a
   servir estáticos y delegar al handler).
+
+## Nota de implementación (2026-12-25)
+
+Tres decisiones concretas al construirlo:
+
+1. **El servidor no se compila.** `server.ts` (~150 líneas, sin
+   frameworks) sirve `dist/` con fallback SPA y delega `POST /api/chat`
+   en `handleChat`. Node ≥ 22.18 ejecuta TypeScript nativamente
+   (*type stripping*), así que la imagen solo necesita `node server.ts`
+   — sin `tsc` ni bundler en tiempo de ejecución. Requisito: Node no
+   resuelve imports sin extensión, por lo que **todos los imports
+   relativos del repo llevan `.ts`/`.tsx` explícito** (35 convertidos;
+   los tres tsconfigs ya tenían `allowImportingTsExtensions`). Regla
+   simple para el repo: un import relativo siempre dice qué archivo es.
+2. **Dockerfile multi-etapa** (`node:24-alpine` + `pnpm@12`, el mismo
+   que genera el lockfile): etapa 1 con dependencias completas porque
+   `tsc -b` necesita los devDependencies; etapa 2 con `--prod` + `dist`
+   + `src` + `server.ts`, corriendo como usuario no-root.
+3. **`docker-compose.yml` inyecta las variables desde el `.env`** de la
+   raíz (el `.env` que compose lee para interpolación), con defaults:
+   sin nada configurado la imagen corre en modo demo con cupo 30/día.
+
+Verificación en el entorno de desarrollo: sin daemon Docker disponible,
+el build de imagen quedó pendiente de ejecutar en la primera corrida de
+`docker compose up --build`; en su lugar se verificó **el mismo código
+que ejecutará el contenedor** con `node server.ts` — 12 comprobaciones
+E2E en verde (estáticos, fallback SPA, streaming del handler, 404/405,
+traversal `..` literal/codificado/anidado → 403, SIGTERM limpio) más
+lint y la suite completa.

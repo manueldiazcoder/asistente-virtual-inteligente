@@ -1,0 +1,17 @@
+# El build ocurre DENTRO de la imagen: nada de artefactos locales.
+node_modules
+dist
+.pnpm-store
+
+# Secretos y entorno: jamás en el contexto de build (R2).
+.env
+.env.*
+
+# Repo y documentación: no hacen falta para la imagen.
+.git
+.github
+.devcontainer
+.vscode
+docs
+*.md
+*.log
