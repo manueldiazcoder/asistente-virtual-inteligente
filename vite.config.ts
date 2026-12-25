@@ -38,6 +38,8 @@ function devApi(): Plugin {
 
           const response = await handleChat(request, {
             GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+            MAX_OUTPUT_TOKENS: process.env.MAX_OUTPUT_TOKENS,
+            HISTORY_WINDOW: process.env.HISTORY_WINDOW,
           })
           res.statusCode = response.status
           response.headers.forEach((value, key) => res.setHeader(key, value))

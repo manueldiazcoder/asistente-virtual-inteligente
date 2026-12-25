@@ -142,6 +142,50 @@ describe("handleChat", () => {
     expect(args.system).toBe(getProfile("calima").systemPrompt);
   });
 
+  it("R7: MAX_OUTPUT_TOKENS y HISTORY_WINDOW se cambian por env var", async () => {
+    mockStreamText.mockReturnValue({
+      textStream: streamOf("ok"),
+    } as unknown as ReturnType<typeof streamText>);
+
+    const messages = Array.from({ length: 8 }, (_, i) => ({
+      role: i % 2 === 0 ? ("user" as const) : ("assistant" as const),
+      content: `mensaje-${i + 1}`,
+    }));
+
+    const response = await handleChat(
+      post({ profileId: "generic", messages }),
+      { GEMINI_API_KEY: "test-key", MAX_OUTPUT_TOKENS: "120", HISTORY_WINDOW: "4" },
+      INSTANT
+    );
+
+    expect(response.status).toBe(200);
+    const args = streamArgs();
+    expect(args.maxOutputTokens).toBe(120);
+    expect(args.messages).toHaveLength(4);
+    expect(args.messages[0].content).toBe("mensaje-5");
+  });
+
+  it("R7: valores inválidos en las env vars caen a los defaults", async () => {
+    mockStreamText.mockReturnValue({
+      textStream: streamOf("ok"),
+    } as unknown as ReturnType<typeof streamText>);
+
+    const messages = Array.from({ length: 15 }, (_, i) => ({
+      role: i % 2 === 0 ? ("user" as const) : ("assistant" as const),
+      content: `mensaje-${i + 1}`,
+    }));
+
+    await handleChat(
+      post({ profileId: "generic", messages }),
+      { GEMINI_API_KEY: "test-key", MAX_OUTPUT_TOKENS: "abc", HISTORY_WINDOW: "0" },
+      INSTANT
+    );
+
+    const args = streamArgs();
+    expect(args.maxOutputTokens).toBe(MAX_OUTPUT_TOKENS);
+    expect(args.messages).toHaveLength(HISTORY_WINDOW);
+  });
+
   it("devuelve 429 en JSON cuando la API reporta cuota agotada", async () => {
     mockStreamText.mockReturnValue({
       textStream: new ReadableStream<string>({

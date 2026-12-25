@@ -30,6 +30,10 @@ import {
 /** Entorno que necesita el handler; lo aporta la entrada (api/ o el plugin). */
 export interface ChatEnv {
   GEMINI_API_KEY?: string;
+  /** R7 — tope de tokens de salida (default: MAX_OUTPUT_TOKENS). */
+  MAX_OUTPUT_TOKENS?: string;
+  /** R7 — tamaño de la ventana de historial (default: HISTORY_WINDOW). */
+  HISTORY_WINDOW?: string;
 }
 
 /** Cadencia del modo demo (latencia "de red" + retardo por token). */
@@ -45,6 +49,17 @@ export const MAX_OUTPUT_TOKENS = 300;
 
 /** R7 — ventana de historial enviada al modelo (los últimos N mensajes). */
 export const HISTORY_WINDOW = 10;
+
+/** Entero positivo de env var; si falta o es basura, se usa el default. */
+const positiveInt = (raw: string | undefined, fallback: number): number => {
+  const value = Number(raw);
+  return raw !== undefined &&
+    raw.trim() !== "" &&
+    Number.isFinite(value) &&
+    value > 0
+    ? Math.floor(value)
+    : fallback;
+};
 
 /** Mensaje aceptado por el endpoint (el cliente no envía ids ni timestamps). */
 interface InboundMessage {
@@ -131,13 +146,18 @@ export async function handleChat(
     });
   }
 
-  // R7: al modelo solo viajan los últimos HISTORY_WINDOW mensajes.
-  const windowed = parsed.slice(-HISTORY_WINDOW);
+  // R7: tope de salida y ventana de historial configurables por env
+  // var (PRD: "configurable"); por defecto 300 tokens y 10 mensajes.
+  const maxOutputTokens = positiveInt(env.MAX_OUTPUT_TOKENS, MAX_OUTPUT_TOKENS);
+  const historyWindow = positiveInt(env.HISTORY_WINDOW, HISTORY_WINDOW);
+
+  // R7: al modelo solo viajan los últimos `historyWindow` mensajes.
+  const windowed = parsed.slice(-historyWindow);
 
   if (!env.GEMINI_API_KEY) {
     return demoResponse(profile, parsed, demoTiming);
   }
-  return liveResponse(profile, windowed, env.GEMINI_API_KEY);
+  return liveResponse(profile, windowed, env.GEMINI_API_KEY, maxOutputTokens);
 }
 
 /** Modo demo: streaming de las demoReplies del perfil, sin red (ADR-0003). */
@@ -182,7 +202,8 @@ const demoResponse = (
 const liveResponse = async (
   profile: AssistantProfile,
   messages: InboundMessage[],
-  apiKey: string
+  apiKey: string,
+  maxOutputTokens: number
 ): Promise<Response> => {
   const modelMessages = messages.map((m) => ({
     role: m.role as "user" | "assistant" | "system",
@@ -201,7 +222,7 @@ const liveResponse = async (
         model: createGoogleGenerativeAI({ apiKey }).chat(modelId),
         system: profile.systemPrompt,
         messages: modelMessages,
-        maxOutputTokens: MAX_OUTPUT_TOKENS,
+        maxOutputTokens,
       });
       const reader = textStream.getReader();
       const first = await reader.read();

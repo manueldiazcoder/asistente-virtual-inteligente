@@ -14,5 +14,7 @@ export default async function handler(request: Request): Promise<Response> {
   // el handler no ve el process.env completo, solo lo que necesita (DI).
   return handleChat(request, {
     GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    MAX_OUTPUT_TOKENS: process.env.MAX_OUTPUT_TOKENS,
+    HISTORY_WINDOW: process.env.HISTORY_WINDOW,
   });
 }
