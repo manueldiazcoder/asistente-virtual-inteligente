@@ -3,7 +3,6 @@ import {
   Wind,
   Mountain,
   Waves,
-  Settings,
   Loader2,
   Send,
   Bot,
@@ -12,7 +11,6 @@ import {
 import { useChatService } from "../../application/useChatService";
 import { activeProfile } from "../../profiles";
 import ChatBubble from "../components/ChatBubble";
-import SettingsModal from "../components/SettingsModal";
 
 /** Vocabulario de iconos del sidebar: el dominio solo maneja claves string. */
 const SIDEBAR_ICONS: Record<string, { icon: LucideIcon; tile: string }> = {
@@ -24,26 +22,9 @@ const SIDEBAR_ICONS: Record<string, { icon: LucideIcon; tile: string }> = {
   waves: { icon: Waves, tile: "from-cyan-200 to-blue-200 text-cyan-700" },
 };
 
-// Temporal: estos párrafos instruyen al usuario sobre BYOK. Se retiran en la
-// Fase 2 (R4: fin del Bring Your Own Key).
-const WELCOME_BYOK_PARAGRAPHS = [
-  "Para usar el asistente de manera avanzada con modelos de IA como Claude, Google Gemini u OpenAI, necesitas agregar tu API Key en Configuración.",
-  "No te preocupes: No almaceno tu API Key en ningún lugar del proyecto. Se envía directamente al proveedor del modelo de IA.",
-  "Si te preocupa el uso de tu API Key, puedes crear una nueva en un modelo gratuito (como Google Gemini) donde no te cobrarán. Después de usar el asistente, puedes eliminarla.",
-];
-
 export default function AssistantChat() {
-  const {
-    messages,
-    isLoading,
-    sendMessage,
-    config,
-    updateConfig,
-    notification,
-    setNotification,
-  } = useChatService();
+  const { messages, isLoading, sendMessage } = useChatService();
   const [input, setInput] = useState("");
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [showWelcome, setShowWelcome] = useState(true);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -152,36 +133,14 @@ export default function AssistantChat() {
               </div>
             ))}
           </div>
-
-          <div className="p-4 border-t border-gray-200 bg-gray-50/80 backdrop-blur-sm">
-            <div className="flex items-center gap-2 text-xs text-gray-600 justify-center">
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  config.providerId === "mock" ? "bg-amber-500" : "bg-emerald-500"
-                }`}
-              ></span>
-              Modo: {config.providerId.toUpperCase()}
-            </div>
-          </div>
         </aside>
       )}
 
       {/* Main Chat Area */}
       <main className="flex-1 flex flex-col h-screen relative bg-white">
-        {/* Header Mobile & Desktop Actions */}
-        <header className="bg-white border-b border-gray-200 p-4 flex justify-between items-center sticky top-0 z-10 shadow-sm">
-          <div className="md:hidden">
-            <h1 className="font-bold text-gray-900">{activeProfile.name}</h1>
-          </div>
-          <div className="flex items-center gap-3 ml-auto">
-            <button
-              onClick={() => setIsSettingsOpen(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-white border border-gray-200 shadow-sm rounded-xl text-sm font-medium text-gray-700 hover:bg-gray-50 hover:border-gray-300 transition-colors"
-            >
-              <Settings size={18} className="text-gray-700" />
-              <span className="hidden sm:inline">Configuración</span>
-            </button>
-          </div>
+        {/* Header Mobile */}
+        <header className="md:hidden bg-white border-b border-gray-200 p-4 sticky top-0 z-10 shadow-sm">
+          <h1 className="font-bold text-gray-900">{activeProfile.name}</h1>
         </header>
 
         {/* Chat Messages */}
@@ -233,14 +192,6 @@ export default function AssistantChat() {
         </div>
       </main>
 
-      {/* Modals */}
-      <SettingsModal
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        config={config}
-        onSave={updateConfig}
-      />
-
       {/* Welcome Modal */}
       {showWelcome && (
         <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
@@ -249,9 +200,6 @@ export default function AssistantChat() {
               {activeProfile.welcomeTitle}
             </h2>
             <div className="space-y-4 text-gray-700">
-              {WELCOME_BYOK_PARAGRAPHS.map((paragraph) => (
-                <p key={paragraph}>{paragraph}</p>
-              ))}
               {activeProfile.welcomeParagraphs.map((paragraph) => (
                 <p key={paragraph}>{paragraph}</p>
               ))}
@@ -264,38 +212,6 @@ export default function AssistantChat() {
                 Entendido
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* Notification Modal */}
-      {notification && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <div
-            className={`bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full text-center ${
-              notification.type === "success"
-                ? "border border-green-200"
-                : "border border-red-200"
-            }`}
-          >
-            <div
-              className={`w-16 h-16 rounded-full mx-auto mb-4 flex items-center justify-center ${
-                notification.type === "success"
-                  ? "bg-green-100 text-green-600"
-                  : "bg-red-100 text-red-600"
-              }`}
-            >
-              {notification.type === "success" ? "✓" : "✕"}
-            </div>
-            <p className="text-lg font-medium text-gray-900">
-              {notification.message}
-            </p>
-            <button
-              onClick={() => setNotification(null)}
-              className="mt-6 px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors shadow-sm hover:shadow-md"
-            >
-              Cerrar
-            </button>
           </div>
         </div>
       )}

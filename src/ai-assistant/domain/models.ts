@@ -14,21 +14,16 @@ export interface Message {
   timestamp: number;
 }
 
-// Actualizado: Soporte para los 3 grandes + Mock
-export type AIProviderId = "openai" | "claude" | "gemini" | "mock";
-
-// Actualizado: Estructura para múltiples keys
-export interface AIConfig {
-  providerId: AIProviderId;
-  openaiKey?: string;
-  claudeKey?: string;
-  geminiKey?: string;
-}
-
+/*
+ * El transporte de IA es un PUERTO: el dominio solo exige esta forma.
+ * Quién lo implementa (hoy, el proxy contra POST /api/chat) es asunto de
+ * infrastructure — ADR-0001. El cliente no maneja API keys: la key vive
+ * solo en el servidor (ADR-0003).
+ */
 export interface IAIService {
+  /** Envía el historial y entrega la respuesta del servidor trozo a trozo. */
   sendMessage(
     messages: Message[],
-    apiKey: string,
     onToken: (token: string) => void
   ): Promise<void>;
 }

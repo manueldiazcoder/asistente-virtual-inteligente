@@ -3,14 +3,6 @@ import { MessageSquare } from "lucide-react";
 import { useState } from "react";
 import { activeProfile } from "../../profiles";
 
-// Temporal: estos párrafos instruyen al usuario sobre BYOK. Se retiran en la
-// Fase 2 (R4: fin del Bring Your Own Key).
-const HOME_BYOK_PARAGRAPHS = [
-  "Para usar el chat de manera avanzada con modelos de IA como Claude, Google Gemini u OpenAI, debes agregar tu API Key en Configuración.",
-  "Seguridad: No almaceno tu API Key en ningún lugar del proyecto. Se envía directamente al proveedor del modelo de IA.",
-  "Si te preocupa el uso de tu API Key, puedes crear una nueva en un modelo gratuito (como Google Gemini) donde no te cobrarán. Para más tranquilidad, puedes eliminarla después de usar el asistente.",
-];
-
 export default function Home() {
   const [showInfo, setShowInfo] = useState(true);
 
@@ -51,9 +43,6 @@ export default function Home() {
             </h2>
             <div className="space-y-4 text-gray-700">
               {activeProfile.about.map((paragraph) => (
-                <p key={paragraph}>{paragraph}</p>
-              ))}
-              {HOME_BYOK_PARAGRAPHS.map((paragraph) => (
                 <p key={paragraph}>{paragraph}</p>
               ))}
             </div>

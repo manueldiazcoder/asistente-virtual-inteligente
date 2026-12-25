@@ -1,12 +1,15 @@
 /**
- * Tests del adaptador: fábrica de servicios, modo demo y servicio real.
+ * Tests del adaptador cliente: el proxy contra POST /api/chat.
  *
- * No tocan red ni necesitan API key, así corren en cualquier entorno.
+ * No tocan red real: se stubbea fetch con respuestas en streaming, así
+ * se cubre el código que el usuario ve (acumulación de tokens, manejo
+ * de errores) sin necesitar servidor ni API key.
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { getAIService } from "../ai-service-adapter";
-import type { AIProviderId, Message } from "../../domain/models";
+import { activeProfile } from "../../profiles";
+import type { Message } from "../../domain/models";
 
 const buildMessage = (
   content: string,
@@ -18,34 +21,88 @@ const buildMessage = (
   timestamp: Date.now(),
 });
 
-describe("adaptador de servicios de IA", () => {
-  it("la fábrica devuelve el modo demo para mock y el servicio real para los demás", () => {
-    expect(getAIService("mock").constructor.name).toBe("MockAIService");
+const encoder = new TextEncoder();
 
-    for (const provider of ["openai", "claude", "gemini"] as AIProviderId[]) {
-      expect(getAIService(provider).constructor.name).toBe(
-        "VercelSDKService"
-      );
-    }
+/** fetch stub que responde con un stream de texto dado. */
+const stubStream = (chunks: string[]) => {
+  const fetchMock = vi.fn(
+    async () =>
+      new Response(
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+            controller.close();
+          },
+        }),
+        {
+          status: 200,
+          headers: { "Content-Type": "text/plain", "X-Assistant-Mode": "demo" },
+        }
+      )
+  );
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+};
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("adaptador de servicios de IA", () => {
+  it("la fábrica devuelve el proxy que habla con /api/chat", () => {
+    expect(getAIService().constructor.name).toBe("ProxyAIService");
   });
 
-  it("el modo demo responde sin API key y transmite la respuesta en varios trozos", async () => {
+  it("publica el perfil activo con el historial y acumula el stream en trozos", async () => {
+    const fetchMock = stubStream(["Hola ", "mundo"]);
     const tokens: string[] = [];
-    await getAIService("mock").sendMessage(
-      [buildMessage("necesito un hotel")],
-      "",
+
+    await getAIService().sendMessage(
+      [
+        buildMessage("hola"),
+        buildMessage("asistente", "assistant"),
+        buildMessage("error", "system"), // no viaja al servidor
+      ],
       (token) => tokens.push(token)
     );
 
-    // Sin key y sin red, y en streaming: más de un trozo, no un bloque único.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe("/api/chat");
+
+    const body = JSON.parse(String(init.body)) as {
+      profileId: string;
+      messages: Array<{ role: string; content: string }>;
+    };
+    expect(body.profileId).toBe(activeProfile.id);
+    // Solo user/assistant: el mensaje de sistema se queda en el cliente.
+    expect(body.messages).toEqual([
+      { role: "user", content: "hola" },
+      { role: "assistant", content: "asistente" },
+    ]);
+
+    // Streaming, no un bloque único.
     expect(tokens.length).toBeGreaterThan(1);
-    expect(tokens.join("").length).toBeGreaterThan(0);
+    expect(tokens.join("")).toBe("Hola mundo");
   });
 
-  it("el servicio real avisa si falta la API key antes de llamar a la API", async () => {
-    // Un fallo claro en la frontera evita una llamada de red inútil.
+  it("un error del endpoint se convierte en un mensaje claro", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({ error: "Se agotó la cuota de la API de Gemini." }),
+            { status: 429, headers: { "Content-Type": "application/json" } }
+          )
+      )
+    );
+
     await expect(
-      getAIService("openai").sendMessage([buildMessage("hola")], "", () => {})
-    ).rejects.toThrow(/API Key no configurada para openai/);
+      getAIService().sendMessage([buildMessage("hola")], () => {})
+    ).rejects.toThrow(/Límite alcanzado.*cuota/);
   });
 });
