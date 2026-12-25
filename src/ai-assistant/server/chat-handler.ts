@@ -14,7 +14,10 @@
  * Contrato (P2 del PRD):
  *   POST { profileId, messages }
  *     → 200 text/plain en streaming (cabecera X-Assistant-Mode: demo|gemini)
- *     → 400 / 404 / 429 / 502 { error } en JSON
+ *     → 400 / 404 / 502 { error } en JSON
+ *     → 429 { error, retryAfter } si se agota el cupo diario por IP (R3)
+ *        o la cuota del proveedor (los dos casos llevan retryAfter cuando
+ *        se conoce el tiempo de espera)
  */
 
 import { streamText } from "ai";
@@ -22,13 +25,20 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { getProfile } from "../profiles/registry";
 import type { AssistantProfile } from "../domain/models";
 import {
+  clientIp,
+  consumeQuote,
+  parseDailyLimit,
+  type RateLimitEnv,
+  type RateLimitResult,
+} from "./rate-limit";
+import {
   buildModelErrorMessage,
   getModelCandidates,
   isModelNotFoundError,
 } from "../infrastructure/ai-models";
 
 /** Entorno que necesita el handler; lo aporta la entrada (api/ o el plugin). */
-export interface ChatEnv {
+export interface ChatEnv extends RateLimitEnv {
   GEMINI_API_KEY?: string;
   /** R7 — tope de tokens de salida (default: MAX_OUTPUT_TOKENS). */
   MAX_OUTPUT_TOKENS?: string;
@@ -111,6 +121,16 @@ export async function handleChat(
   env: ChatEnv,
   demoTiming: DemoTiming = DEFAULT_DEMO_TIMING
 ): Promise<Response> {
+  // R3: el límite por IP es lo PRIMERO — guardián del borde, antes de
+  // parsear el cuerpo y antes de tocar el proveedor (ADR-0005). Una
+  // petición malformada también consume cupo.
+  const limit = parseDailyLimit(env.RATE_LIMIT_PER_DAY);
+  let rate: RateLimitResult | null = null;
+  if (limit > 0) {
+    rate = await consumeQuote(env, clientIp(request), limit);
+    if (!rate.allowed) return rateLimitResponse(limit, rate);
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -154,11 +174,29 @@ export async function handleChat(
   // R7: al modelo solo viajan los últimos `historyWindow` mensajes.
   const windowed = parsed.slice(-historyWindow);
 
-  if (!env.GEMINI_API_KEY) {
-    return demoResponse(profile, parsed, demoTiming);
+  const response = env.GEMINI_API_KEY
+    ? await liveResponse(profile, windowed, env.GEMINI_API_KEY, maxOutputTokens)
+    : demoResponse(profile, parsed, demoTiming);
+
+  // Telemetría mínima del cupo en las respuestas exitosas (R3).
+  if (rate) {
+    response.headers.set("X-RateLimit-Limit", String(limit));
+    response.headers.set("X-RateLimit-Remaining", String(rate.remaining));
   }
-  return liveResponse(profile, windowed, env.GEMINI_API_KEY, maxOutputTokens);
+  return response;
 }
+
+/** 429 del límite diario: JSON con retryAfter + cabeceras estándar (R3). */
+const rateLimitResponse = (limit: number, rate: RateLimitResult): Response => {
+  const response = json(429, {
+    error: `Se agotó el cupo diario de ${limit} consultas.`,
+    retryAfter: rate.retryAfter,
+  });
+  response.headers.set("Retry-After", String(rate.retryAfter));
+  response.headers.set("X-RateLimit-Limit", String(limit));
+  response.headers.set("X-RateLimit-Remaining", "0");
+  return response;
+};
 
 /** Modo demo: streaming de las demoReplies del perfil, sin red (ADR-0003). */
 const demoResponse = (

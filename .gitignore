@@ -13,6 +13,11 @@ dist-ssr
 *.local
 .pnpm-store
 
+# Variables de entorno: las claves jamás se commitean (R2)
+.env
+.env.*
+!.env.example
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

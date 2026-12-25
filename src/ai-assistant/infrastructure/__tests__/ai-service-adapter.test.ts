@@ -105,4 +105,32 @@ describe("adaptador de servicios de IA", () => {
       getAIService().sendMessage([buildMessage("hola")], () => {})
     ).rejects.toThrow(/Límite alcanzado.*cuota/);
   });
+
+  it("un 429 con retryAfter indica cuándo volver, en minutos o en horas", async () => {
+    const rejectWith = (retryAfter: number) =>
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          async () =>
+            new Response(
+              JSON.stringify({
+                error: "Se agotó el cupo diario de 30 consultas.",
+                retryAfter,
+              }),
+              { status: 429, headers: { "Content-Type": "application/json" } }
+            )
+        )
+      );
+
+    // Cupo diario: la espera puede ser de horas → "h", no "min".
+    rejectWith(36000);
+    await expect(
+      getAIService().sendMessage([buildMessage("hola")], () => {})
+    ).rejects.toThrow(/~10 h/);
+
+    rejectWith(180);
+    await expect(
+      getAIService().sendMessage([buildMessage("hola")], () => {})
+    ).rejects.toThrow(/~3 min/);
+  });
 });

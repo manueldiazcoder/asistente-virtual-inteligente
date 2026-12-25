@@ -6,7 +6,7 @@
  * conectividad real queda en chat.smoke.test.ts (con GEMINI_API_KEY).
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { streamText } from "ai";
 import {
   handleChat,
@@ -21,10 +21,15 @@ vi.mock("ai", () => ({ streamText: vi.fn() }));
 /** Sin esperas: el modo demo es instantáneo en los tests. */
 const INSTANT: DemoTiming = { latencyMs: 0, tokenMs: 0 };
 
-const post = (body: unknown): Request =>
+/**
+ * IP única por petición por defecto: cada test tiene su propio cupo de
+ * R3 y nunca contamina a los demás. Los tests del límite pasan una IP
+ * explícita para compartir contador.
+ */
+const post = (body: unknown, ip: string = crypto.randomUUID()): Request =>
   new Request("http://localhost/api/chat", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "x-forwarded-for": ip },
     body: JSON.stringify(body),
   });
 
@@ -48,6 +53,11 @@ const streamArgs = () =>
 
 beforeEach(() => {
   mockStreamText.mockReset();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("handleChat", () => {
@@ -295,5 +305,123 @@ describe("handleChat", () => {
     const body = (await response.json()) as { error: string };
     expect(body.error).toMatch(/Modelos intentados/);
     expect(body.error).toMatch(/gemini-flash-latest/);
+  });
+});
+
+describe("R3: rate limiting por IP", () => {
+  const message = {
+    profileId: "generic",
+    messages: [{ role: "user", content: "hola" }],
+  };
+
+  it("aplica el límite por defecto de 30/día y expone las cabeceras", async () => {
+    const response = await handleChat(post(message), {}, INSTANT);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-RateLimit-Limit")).toBe("30");
+    expect(response.headers.get("X-RateLimit-Remaining")).toBe("29");
+  });
+
+  it("la consulta que rebasa el límite da 429 con retryAfter, sin tocar el proveedor", async () => {
+    const ip = "203.0.113.10";
+    const env = { GEMINI_API_KEY: "test-key", RATE_LIMIT_PER_DAY: "2" };
+    mockStreamText.mockImplementation(
+      () =>
+        ({ textStream: streamOf("ok") }) as unknown as ReturnType<
+          typeof streamText
+        >
+    );
+
+    const first = await handleChat(post(message, ip), env, INSTANT);
+    const second = await handleChat(post(message, ip), env, INSTANT);
+    const third = await handleChat(post(message, ip), env, INSTANT);
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(second.headers.get("X-RateLimit-Remaining")).toBe("0");
+    expect(third.status).toBe(429);
+
+    const body = (await third.json()) as { error: string; retryAfter: number };
+    expect(body.error).toMatch(/cupo diario de 2 consultas/i);
+    expect(body.retryAfter).toBeGreaterThan(0);
+    expect(third.headers.get("Retry-After")).toBe(String(body.retryAfter));
+    expect(third.headers.get("X-RateLimit-Remaining")).toBe("0");
+
+    // Se bloquea ANTES del proveedor: solo se llamó los 2 permitidos.
+    expect(mockStreamText).toHaveBeenCalledTimes(2);
+  });
+
+  it("las IPs tienen cupos independientes", async () => {
+    const env = { RATE_LIMIT_PER_DAY: "1" };
+
+    expect(
+      (await handleChat(post(message, "198.51.100.1"), env, INSTANT)).status
+    ).toBe(200);
+    expect(
+      (await handleChat(post(message, "198.51.100.1"), env, INSTANT)).status
+    ).toBe(429);
+    // Otra IP conserva su propio cupo.
+    expect(
+      (await handleChat(post(message, "198.51.100.2"), env, INSTANT)).status
+    ).toBe(200);
+  });
+
+  it("RATE_LIMIT_PER_DAY=0 desactiva el límite (desarrollo)", async () => {
+    const env = { RATE_LIMIT_PER_DAY: "0" };
+
+    for (let i = 0; i < 5; i++) {
+      const response = await handleChat(
+        post(message, "192.0.2.1"),
+        env,
+        INSTANT
+      );
+      expect(response.status).toBe(200);
+      expect(response.headers.get("X-RateLimit-Limit")).toBeNull();
+    }
+  });
+
+  it("con Upstash configurado el conteo vive en Upstash", async () => {
+    const fetchMock = vi.fn(
+      async () => new Response(JSON.stringify([1, 1]), { status: 200 })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await handleChat(
+      post(message, "203.0.113.50"),
+      {
+        UPSTASH_REDIS_REST_URL: "https://example.upstash.io",
+        UPSTASH_REDIS_REST_TOKEN: "token",
+      },
+      INSTANT
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("X-RateLimit-Remaining")).toBe("29");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url] = fetchMock.mock.calls[0] as unknown as [string];
+    expect(url).toBe("https://example.upstash.io");
+  });
+
+  it("si Upstash falla, la consulta pasa igual (fail-open, ADR-0005)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("red caída");
+      })
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const response = await handleChat(
+      post(message, "203.0.113.51"),
+      {
+        UPSTASH_REDIS_REST_URL: "https://example.upstash.io",
+        UPSTASH_REDIS_REST_TOKEN: "token",
+      },
+      INSTANT
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toMatch(/asistente base/i);
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/fail-open/));
   });
 });

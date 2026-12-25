@@ -16,5 +16,8 @@ export default async function handler(request: Request): Promise<Response> {
     GEMINI_API_KEY: process.env.GEMINI_API_KEY,
     MAX_OUTPUT_TOKENS: process.env.MAX_OUTPUT_TOKENS,
     HISTORY_WINDOW: process.env.HISTORY_WINDOW,
+    RATE_LIMIT_PER_DAY: process.env.RATE_LIMIT_PER_DAY,
+    UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
+    UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
   });
 }

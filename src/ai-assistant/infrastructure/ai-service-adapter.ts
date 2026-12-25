@@ -58,7 +58,12 @@ const toError = async (response: Response): Promise<Error> => {
           ? `Límite alcanzado: ${body.error}`
           : body.error;
       if (response.status === 429 && body.retryAfter) {
-        message += ` Inténtalo en ~${Math.ceil(body.retryAfter / 60)} min.`;
+        // Una espera diaria llega a ~24 h: en minutos sería ilegible.
+        const minutes = Math.ceil(body.retryAfter / 60);
+        message +=
+          minutes >= 120
+            ? ` Inténtalo en ~${Math.ceil(minutes / 60)} h.`
+            : ` Inténtalo en ~${minutes} min.`;
       }
     }
   } catch {
