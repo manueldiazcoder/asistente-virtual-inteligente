@@ -117,11 +117,11 @@ El objetivo del proyecto cambia: quiere ser **una plantilla/demo de tus habilida
 
 ### Nice-to-Have (P1)
 
-- **Selector de perfiles en la UI** — cambiar entre `calima` ↔ `generic` en runtime, la demo viviente de la abstracción.
-- **GitHub Actions** — `lint` + `test` en cada PR, con badge en el README.
-- **Límites diferenciados por perfil** — campo `rateLimit` en el perfil que pisa el global.
-- **Ejemplos de preguntas sugeridas** — chips en el chat desde `suggestedQuestions`.
-- **Telemetría de uso** — contador de consultas visible para ti (log o dashboard mínimo) para verificar que el rate limit funciona en producción.
+- ✅ **Selector de perfiles en la UI** — cambiar entre perfiles en runtime, la demo viviente de la abstracción. **Entregado (Fase 5)**
+- ✅ **GitHub Actions** — `lint` + `test` + `build` en cada push/PR, con badge en el README. **Entregado (Fase 5)**
+- **Límites diferenciados por perfil** — campo `rateLimit` en el perfil que pisa el global. *Futuro (decisión 2026-12-25: no incluir)*
+- **Ejemplos de preguntas sugeridas** — chips en el chat desde `suggestedQuestions`. *Futuro (decisión 2026-12-25: no incluir)*
+- **Telemetría de uso** — contador de consultas visible para ti (log o dashboard mínimo) para verificar que el rate limit funciona en producción. *Futuro (decisión 2026-12-25: no incluir)*
 
 ### Future Considerations (P2 — diseñar hacia, no construir)
 
@@ -175,4 +175,4 @@ El objetivo del proyecto cambia: quiere ser **una plantilla/demo de tus habilida
 
 Sin fechas duras: proyecto personal; el driver externo es la integración futura en el portafolio (P2).
 
-**Estado (2026-12-25):** Fases 1–4 completas y verificadas — 20/20 criterios de aceptación marcados, suite de 52 tests + lint + build en verde y verificación E2E por fase (proxy streaming, `429` por cupo, `docker compose up` vía `node server.ts`). **Fase 5 en curso:** selector de perfiles y CI (GitHub Actions) completos; quedan pendientes de decisión los P1 restantes (telemetría, límites por perfil, preguntas sugeridas). Nota: la imagen Docker no se compiló en el entorno de desarrollo (sin daemon); el primer `docker compose up --build` la construye.
+**Estado (2026-12-25): PROYECTO COMPLETO — las 5 fases del PRD entregadas.** 20/20 criterios de aceptación P0 marcados, suite de 52 tests + lint + build en verde, CI en GitHub Actions y verificación E2E por fase (proxy streaming, `429` por cupo, `docker compose up` vía `node server.ts`, selector de perfiles). Los P1 restantes (telemetría, límites por perfil, preguntas sugeridas) quedan como futuro por decisión del stakeholder. Nota: la imagen Docker no se compiló en el entorno de desarrollo (sin daemon); el primer `docker compose up --build` la construye.
