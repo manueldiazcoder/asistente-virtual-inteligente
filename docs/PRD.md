@@ -63,9 +63,9 @@ El objetivo del proyecto cambia: quiere ser **una plantilla/demo de tus habilida
 - El conocimiento y la identidad de cada asistente viven en un archivo de perfil: `id`, `name`, `tagline`, `welcomeMessage`, `systemPrompt`, `sidebar` (contenido del panel lateral), `demoReplies` (respuestas del modo mock) y `suggestedQuestions`.
 - Existe un registro de perfiles con al menos **`calima`** (extraído del código actual) y **`generic`** (bienvenida neutra que invita a configurar).
 - El perfil activo se selecciona por variable de entorno (v1); la UI renderiza nombre, saludo, sidebar y respuestas demo desde el perfil activo.
-- [ ] `grep -ri calima` fuera de `profiles/` no devuelve resultados
-- [ ] Cambiar de perfil cambia identidad y contenido sin tocar `domain`, `application` ni `presentation`
-- [ ] El mock (`MockAIService`) responde con las `demoReplies` del perfil activo, no con guiones fijos en el código
+- [x] `grep -ri calima` fuera de `profiles/` no devuelve resultados
+- [x] Cambiar de perfil cambia identidad y contenido sin tocar `domain`, `application` ni `presentation`
+- [x] El mock (`MockAIService`) responde con las `demoReplies` del perfil activo, no con guiones fijos en el código
 
 **R2 — Proxy server-side**
 - Endpoint (`POST /api/chat`) en Vercel Functions que recibe `{ profileId, messages }`, resuelve el perfil, aplica el system prompt y hace streaming de la respuesta al cliente.
@@ -73,47 +73,47 @@ El objetivo del proyecto cambia: quiere ser **una plantilla/demo de tus habilida
 - El cliente pasa a consumir el endpoint (nuevo adaptador en `infrastructure` que implementa el contrato `IAIService` existente — el dominio no cambia).
 - La cadena de reservas de modelos (`ai-models.ts`) y el mensaje de error accionable se reutilizan **server-side**.
 - Sin `GEMINI_API_KEY` en local, el endpoint responde en modo demo (mock del perfil) — el proyecto sigue siendo ejecutable sin costo ni configuración.
-- [ ] El bundle del cliente no contiene la key ni patrones `AIza|sk-`
-- [ ] Streaming end-to-end: los tokens llegan al chat incrementalmente a través del proxy
-- [ ] Un error del proveedor se muestra en el chat como mensaje legible, no como excepción cruda
+- [x] El bundle del cliente no contiene la key ni patrones `AIza|sk-`
+- [x] Streaming end-to-end: los tokens llegan al chat incrementalmente a través del proxy
+- [x] Un error del proveedor se muestra en el chat como mensaje legible, no como excepción cruda
 
 **R3 — Rate limiting**
 - Límite por IP (header `x-forwarded-for`) en **ventana diaria**: **30 consultas/día por IP** por defecto, configurable por variable de entorno, aplicado **antes** de llamar al proveedor.
 - La ventana es diaria (no horaria) para no cortar una sesión de prueba en curso a mitad de camino.
 - Contador persistente entre invocaciones serverless con **Upstash Redis** (tier gratuito).
 - Al exceder el límite: HTTP `429` con `retryAfter`, y el chat muestra un mensaje amable con el tiempo de espera.
-- [ ] Con la config por defecto, la consulta 31 del día produce 429 sin haber llamado al proveedor (verificable con un script de N+1 requests)
-- [ ] El mensaje de límite llega entendible al usuario final
-- [ ] Los límites se cambian por env var, sin redeploy de código
+- [x] Con la config por defecto, la consulta 31 del día produce 429 sin haber llamado al proveedor (verificable con un script de N+1 requests)
+- [x] El mensaje de límite llega entendible al usuario final
+- [x] Los límites se cambian por env var, sin redeploy de código
 
 **R4 — Retirada del BYOK**
 - Se elimina la entrada de API keys y el selector de proveedor de la UI (`SettingsModal`); el modal se elimina o queda reservado para el selector de perfiles (P1).
 - Se actualizan todos los textos que instruyen al usuario a pegar su key (modales de bienvenida, "Sobre Calima IA").
 - El tipo `AIConfig` del dominio pierde los campos de keys — el estado del cliente ya no maneja secretos.
-- [ ] Ninguna pantalla pide una API key al usuario
-- [ ] `AIConfig` y sus consumidores no contienen campos de key
-- [ ] La suite de tests pasa adaptada a la nueva semántica (los tests de "clave faltante" se reescriben para el escenario proxy/demo)
+- [x] Ninguna pantalla pide una API key al usuario
+- [x] `AIConfig` y sus consumidores no contienen campos de key
+- [x] La suite de tests pasa adaptada a la nueva semántica (los tests de "clave faltante" se reescriben para el escenario proxy/demo)
 
 **R5 — Calima como primer perfil**
 - El system prompt, el saludo, las respuestas mock y el sidebar actual se mueven íntegros al perfil `calima`.
 - La app con el perfil `calima` activo es funcionalmente idéntica a la de hoy.
-- [ ] Mismas respuestas demo y misma identidad visual que antes del refactor
-- [ ] Suite de tests verde (10 adaptadas o su equivalente)
+- [x] Mismas respuestas demo y misma identidad visual que antes del refactor
+- [x] Suite de tests verde (10 adaptadas o su equivalente)
 
 **R6 — Documentación**
 - README reescrito: plantilla + ejemplo, arquitectura con el diagrama del proxy, economía (tier gratuito + límites), y guía **"Crear un nuevo asistente"** paso a paso.
 - Se elimina/actualiza la sección BYOK y la afirmación "sin backend" (ya no aplica).
-- [ ] Un lector nuevo entiende en < 1 minuto que es plantilla + ejemplo y dónde está Calima
-- [ ] La guía de creación de perfiles es seguible de principio a fin sin leer el código del motor
-- [ ] Commits Conventional Commits
+- [x] Un lector nuevo entiende en < 1 minuto que es plantilla + ejemplo y dónde está Calima
+- [x] La guía de creación de perfiles es seguible de principio a fin sin leer el código del motor
+- [x] Commits Conventional Commits
 
 **R7 — Control de costos por consulta**
 - **Tope de tokens de salida**: el proxy trunca cada respuesta en un máximo configurable (~300 tokens por defecto, env var) — corta de raíz el escenario "respuesta larga gasta el presupuesto".
 - **Ventana de historial**: solo se reenvían al proveedor las últimas 10 mensajes de la conversación (configurable) + el system prompt, para que el costo por consulta no crezca con la longitud del chat.
 - **Concisión**: los perfiles incluyen por defecto la instrucción de responder de forma breve (la capa dura es el tope de tokens; el prompt afina el estilo).
-- [ ] Una respuesta que excede el tope queda truncada en el límite configurado
-- [ ] En una conversación de 30 mensajes, el payload al proveedor contiene como máximo el system prompt + los últimos 10 mensajes
-- [ ] Con la config por defecto, 30 consultas/día cuestan orden de ~60k tokens — muy por debajo del tier gratuito
+- [x] Una respuesta que excede el tope queda truncada en el límite configurado
+- [x] En una conversación de 30 mensajes, el payload al proveedor contiene como máximo el system prompt + los últimos 10 mensajes
+- [x] Con la config por defecto, 30 consultas/día cuestan orden de ~60k tokens — muy por debajo del tier gratuito
 
 ### Nice-to-Have (P1)
 
@@ -160,7 +160,7 @@ El objetivo del proyecto cambia: quiere ser **una plantilla/demo de tus habilida
 | 1 | ~~Límite exacto de rate limit~~ **Resuelta (2026-12-24): 30 consultas/día por IP**, ventana diaria para no cortar sesiones de prueba; los caps de R7 mantienen el costo en ~60k tokens/día | Stakeholder (yo) | ~~Sí~~ **Resuelta** |
 | 2 | ~~Fail-open vs fail-closed si Upstash no responde~~ **Resuelta (2026-12-25): fail-open con `console.warn`** — el techo de costo real es el free tier de Gemini + los topes de R7 (ADR-0005) | ~~Engineering~~ ADR-0005 | ~~No~~ **Resuelta** |
 | 3 | ¿Selector de perfiles visible en v1 o a P1? — propongo **P1** | Stakeholder | No |
-| 4 | ¿Nombre visible de la plantilla en el README (p. ej. "Asistente Base")? | Stakeholder | No |
+| 4 | ~~¿Nombre visible de la plantilla en el README (p. ej. "Asistente Base")?~~ **Resuelta (2026-12-25): «Asistente Base»** — coherente con los textos demo y los ADRs, en español | Stakeholder | ~~No~~ **Resuelta** |
 | 5 | ~~Límite de duración (`maxDuration`) de la function~~ **Resuelta (2026-12-24): sin `maxDuration` propio** — runtime Node y el valor por defecto del plan Hobby (300 s) bastan para respuestas de ≤300 tokens | ~~Engineering~~ ADR-0003 | ~~No, para Fase 2~~ **Resuelta** |
 
 ## Plan por fases
@@ -174,3 +174,5 @@ El objetivo del proyecto cambia: quiere ser **una plantilla/demo de tus habilida
 | **5. Pulido P1** | Selector de perfiles, CI, telemetría | Fase 3 | Demo viviente + CI verde |
 
 Sin fechas duras: proyecto personal; el driver externo es la integración futura en el portafolio (P2).
+
+**Estado (2026-12-25):** Fases 1–4 completas y verificadas — 20/20 criterios de aceptación marcados, suite de 43 tests + lint + build en verde y verificación E2E por fase (proxy streaming, `429` por cupo, `docker compose up` vía `node server.ts`). Pendiente de aprobación del stakeholder: Fase 5 (pulido P1). Nota: la imagen Docker no se compiló en el entorno de desarrollo (sin daemon); el primer `docker compose up --build` la construye.
