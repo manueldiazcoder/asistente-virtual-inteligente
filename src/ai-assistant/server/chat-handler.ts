@@ -1,0 +1,268 @@
+/**
+ * ==============================================================================
+ * SERVER: el corazón de POST /api/chat.
+ * ==============================================================================
+ *
+ * Único punto del proyecto donde se llama a un modelo real. Lo usan:
+ *   - api/chat.ts    → Vercel Serverless Function (vercel dev / producción)
+ *   - vite.config.ts → plugin que lo ejecuta en `pnpm dev` (desarrollo)
+ *
+ * El handler no lee process.env directamente: la recibe como parámetro
+ * (inyección de dependencias), así es testeable sin mocks de entorno y
+ * portable a cualquier runtime (ADR-0003).
+ *
+ * Contrato (P2 del PRD):
+ *   POST { profileId, messages }
+ *     → 200 text/plain en streaming (cabecera X-Assistant-Mode: demo|gemini)
+ *     → 400 / 404 / 429 / 502 { error } en JSON
+ */
+
+import { streamText } from "ai";
+import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { getProfile } from "../profiles/registry";
+import type { AssistantProfile } from "../domain/models";
+import {
+  buildModelErrorMessage,
+  getModelCandidates,
+  isModelNotFoundError,
+} from "../infrastructure/ai-models";
+
+/** Entorno que necesita el handler; lo aporta la entrada (api/ o el plugin). */
+export interface ChatEnv {
+  GEMINI_API_KEY?: string;
+}
+
+/** Cadencia del modo demo (latencia "de red" + retardo por token). */
+export interface DemoTiming {
+  latencyMs: number;
+  tokenMs: number;
+}
+
+const DEFAULT_DEMO_TIMING: DemoTiming = { latencyMs: 600, tokenMs: 50 };
+
+/** R7 — tope de tokens de salida por respuesta. */
+export const MAX_OUTPUT_TOKENS = 300;
+
+/** R7 — ventana de historial enviada al modelo (los últimos N mensajes). */
+export const HISTORY_WINDOW = 10;
+
+/** Mensaje aceptado por el endpoint (el cliente no envía ids ni timestamps). */
+interface InboundMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+const json = (status: number, body: Record<string, unknown>): Response =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+  });
+
+const textHeaders = (mode: "demo" | "gemini"): Record<string, string> => ({
+  "Content-Type": "text/plain; charset=utf-8",
+  "X-Assistant-Mode": mode,
+  "Cache-Control": "no-store",
+});
+
+const delay = (ms: number) =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Oculta claves que una API pudiera filtrar en su mensaje de error
+ * (Gemini llega a devolver la key invalidada en el texto).
+ */
+const redact = (text: string): string =>
+  text.replace(/AIza[\w-]{10,}|sk-[A-Za-z0-9_-]{10,}/g, "[clave oculta]");
+
+/** Filtra entradas que no sean mensajes usables (rol + contenido). */
+const parseMessages = (raw: unknown[]): InboundMessage[] =>
+  raw.filter((m): m is InboundMessage => {
+    if (typeof m !== "object" || m === null) return false;
+    const { role, content } = m as Record<string, unknown>;
+    return (
+      (role === "user" || role === "assistant") &&
+      typeof content === "string" &&
+      content.trim().length > 0
+    );
+  });
+
+/**
+ * Handler principal: valida, resuelve el perfil y decide entre modo demo
+ * (sin key) o el modelo real. Nunca lanza: todos los fallos esperables
+ * salen como respuesta JSON con su status.
+ */
+export async function handleChat(
+  request: Request,
+  env: ChatEnv,
+  demoTiming: DemoTiming = DEFAULT_DEMO_TIMING
+): Promise<Response> {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return json(400, { error: "El cuerpo debe ser JSON válido." });
+  }
+
+  const { profileId, messages } = (body ?? {}) as {
+    profileId?: unknown;
+    messages?: unknown;
+  };
+
+  if (typeof profileId !== "string" || !Array.isArray(messages)) {
+    return json(400, {
+      error: "Se espera { profileId: string, messages: [...] }.",
+    });
+  }
+
+  const parsed = parseMessages(messages);
+  if (parsed.length === 0) {
+    return json(400, {
+      error:
+        "messages no contiene mensajes válidos (role user|assistant con content no vacío).",
+    });
+  }
+
+  let profile: AssistantProfile;
+  try {
+    profile = getProfile(profileId);
+  } catch (error) {
+    return json(404, {
+      error: error instanceof Error ? error.message : "Perfil desconocido.",
+    });
+  }
+
+  // R7: al modelo solo viajan los últimos HISTORY_WINDOW mensajes.
+  const windowed = parsed.slice(-HISTORY_WINDOW);
+
+  if (!env.GEMINI_API_KEY) {
+    return demoResponse(profile, parsed, demoTiming);
+  }
+  return liveResponse(profile, windowed, env.GEMINI_API_KEY);
+}
+
+/** Modo demo: streaming de las demoReplies del perfil, sin red (ADR-0003). */
+const demoResponse = (
+  profile: AssistantProfile,
+  messages: InboundMessage[],
+  timing: DemoTiming
+): Response => {
+  const last = messages[messages.length - 1].content.toLowerCase();
+  const match = profile.demoReplies.find((reply) =>
+    reply.keywords.some((keyword) => last.includes(keyword))
+  );
+  const reply = match ? match.response : profile.fallbackReply;
+
+  const encoder = new TextEncoder();
+  const words = reply.split(" ");
+  let index = 0;
+
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (index === 0 && timing.latencyMs > 0) {
+        await delay(timing.latencyMs);
+      }
+      if (index >= words.length) {
+        controller.close();
+        return;
+      }
+      controller.enqueue(encoder.encode(`${words[index++]} `));
+      if (timing.tokenMs > 0) await delay(timing.tokenMs);
+    },
+  });
+
+  return new Response(stream, { headers: textHeaders("demo") });
+};
+
+/**
+ * Modo real: streaming desde Gemini con los topes de R7. Se lee el
+ * primer trozo ANTES de devolver la Response: así un fallo inicial
+ * (cuota agotada, clave inválida) sale con su status correcto en vez de
+ * romper un stream ya iniciado.
+ */
+const liveResponse = async (
+  profile: AssistantProfile,
+  messages: InboundMessage[],
+  apiKey: string
+): Promise<Response> => {
+  const modelMessages = messages.map((m) => ({
+    role: m.role as "user" | "assistant" | "system",
+    content: m.content,
+  }));
+  const attempted: string[] = [];
+  let lastError: unknown;
+
+  // Se intenta el modelo preferido y, si la API dice que ya no existe, se
+  // baja a la siguiente reserva. Otros fallos (cuota, clave, red) no tienen
+  // nada que ver con el modelo, así que salen de inmediato.
+  for (const modelId of getModelCandidates("gemini")) {
+    attempted.push(modelId);
+    try {
+      const { textStream } = streamText({
+        model: createGoogleGenerativeAI({ apiKey }).chat(modelId),
+        system: profile.systemPrompt,
+        messages: modelMessages,
+        maxOutputTokens: MAX_OUTPUT_TOKENS,
+      });
+      const reader = textStream.getReader();
+      const first = await reader.read();
+      if (first.done) {
+        return new Response("", { headers: textHeaders("gemini") });
+      }
+      return new Response(pumpFrom(reader, first.value), {
+        headers: textHeaders("gemini"),
+      });
+    } catch (error) {
+      if (!isModelNotFoundError(error)) return errorResponse(error);
+      lastError = error;
+    }
+  }
+
+  return json(502, {
+    error: buildModelErrorMessage("gemini", attempted, lastError),
+  });
+};
+
+/** Convierte el stream de strings del SDK en bytes listos para HTTP. */
+const pumpFrom = (
+  reader: ReadableStreamDefaultReader<string>,
+  first: string
+): ReadableStream<Uint8Array> => {
+  const encoder = new TextEncoder();
+  let primed = false;
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        if (!primed) {
+          primed = true;
+          controller.enqueue(encoder.encode(first));
+          return;
+        }
+        const { done, value } = await reader.read();
+        if (done) controller.close();
+        else controller.enqueue(encoder.encode(value));
+      } catch (error) {
+        controller.error(error);
+      }
+    },
+  });
+};
+
+/** Errores de la API que significan "cuota agotada" (mapeados a 429). */
+const QUOTA_PATTERNS = [
+  /quota/i,
+  /rate.?limit/i,
+  /\b429\b/,
+  /resource.?exhausted/i,
+  /too many requests/i,
+];
+
+const errorResponse = (error: unknown): Response => {
+  const reason = redact(error instanceof Error ? error.message : String(error));
+  if (QUOTA_PATTERNS.some((pattern) => pattern.test(reason))) {
+    return json(429, {
+      error:
+        "Se agotó la cuota de la API de Gemini. Vuelve a intentarlo más tarde.",
+    });
+  }
+  return json(502, { error: `El proveedor de IA falló: ${reason}` });
+};

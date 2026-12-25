@@ -1,32 +1,17 @@
 /**
- * Registro de perfiles: el único punto donde se declaran los asistentes
- * disponibles. Para agregar uno nuevo: crea el archivo de perfil y añádelo
- * aquí (ver guía "Crear un nuevo asistente" en el README).
+ * Fachada del cliente: el registro de perfiles más el perfil activo de
+ * esta sesión (VITE_ACTIVE_PROFILE, por defecto "calima").
+ *
+ * Este archivo lee import.meta.env y por eso solo debe importarlo el
+ * bundle del navegador: el servidor usa profiles/registry.ts.
  */
 
 import type { AssistantProfile } from "../domain/models";
-import { calima } from "./calima";
-import { generic } from "./generic";
+import { getProfile, profiles } from "./registry";
 
-export const profiles: Record<string, AssistantProfile> = {
-  calima,
-  generic,
-};
+export { getProfile, profiles };
 
-/** Devuelve un perfil por id, con un error claro si no existe. */
-export function getProfile(id: string): AssistantProfile {
-  const profile = profiles[id];
-  if (!profile) {
-    throw new Error(
-      `Perfil desconocido: "${id}". Perfiles disponibles: ${Object.keys(
-        profiles
-      ).join(", ")}.`
-    );
-  }
-  return profile;
-}
-
-/** Perfil activo de esta sesión: VITE_ACTIVE_PROFILE, por defecto "calima". */
+/** Perfil activo de esta sesión. */
 export const activeProfile: AssistantProfile = getProfile(
   import.meta.env.VITE_ACTIVE_PROFILE || "calima"
 );

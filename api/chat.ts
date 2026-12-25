@@ -1,0 +1,18 @@
+/**
+ * Entrada de Vercel Serverless Functions: POST /api/chat.
+ *
+ * Firma Web (Request → Response): el runtime Node de Vercel soporta
+ * streaming con ReadableStream sin configuración extra (ADR-0003).
+ * Toda la lógica vive en src/ai-assistant/server/chat-handler.ts — el
+ * mismo módulo que ejecuta el plugin de Vite durante `pnpm dev`.
+ */
+
+import { handleChat } from "../src/ai-assistant/server/chat-handler";
+
+export default async function handler(request: Request): Promise<Response> {
+  // Cada entrada declara explícitamente qué variables de entorno reenvía:
+  // el handler no ve el process.env completo, solo lo que necesita (DI).
+  return handleChat(request, {
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+  });
+}
