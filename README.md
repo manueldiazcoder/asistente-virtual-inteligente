@@ -230,6 +230,16 @@ Todas las variables son **opcionales**: sin nada configurado, la app corre en mo
 | `HISTORY_WINDOW` | `10` | Últimos mensajes del historial que se envían al modelo (R7). |
 | `PORT` | `8080` | Puerto del mini-servidor (`server.ts`). |
 
+### ¿Por qué solo Gemini (y no OpenAI o Claude)?
+
+Es una **decisión deliberada, no una omisión** ([ADR-0006](docs/adr/0006-solo-gemini-free-tier.md)):
+
+- **Costo $0 real** — Gemini free tier es el único de los tres que no cobra por token. OpenAI y Claude siempre requieren saldo: conectarlos rompería la promesa *"gratis, out of the box"* de esta plantilla.
+- **Cero fricción** — quien clona no necesita tarjeta ni billing: una key gratis de [Google AI Studio](https://aistudio.google.com/apikey) basta, o ni siquiera eso (el modo demo corre sin key).
+- **Mantenimiento acotado** — cada proveedor duplica claves, cuotas, cadenas de modelos que caducan y tests; el objetivo del proyecto es demostrar arquitectura, no ser un gateway multi-proveedor.
+
+Por lo tanto **no existen `OPENAI_API_KEY` ni `ANTHROPIC_API_KEY`**: añadir una variable de ese nombre no conecta nada. Si de verdad necesitas otro proveedor, haz *fork* y sigue el **punto de extensión** del ADR-0006 — el cambio queda acotado a `chat-handler.ts` + un paquete, porque el frontend y el streaming no dependen del proveedor (AI SDK v5).
+
 ## 🚦 Límite de consultas
 
 Implementa ADR-0005 (ver `docs/adr/0005-rate-limit-por-ip.md`):
@@ -276,6 +286,7 @@ docker compose up --build   # sirve cliente + API en el puerto 8080
 **Limitaciones conocidas:**
 
 - El modo demo responde con guiones preescritos; no ejecuta IA real.
+- Solo soporta **Gemini** (free tier); otros proveedores LLM están fuera del alcance por decisión — ver [Configuración](#-configuración) y ADR-0006.
 - No hay persistencia: la conversación se pierde al recargar.
 - El contador en memoria (sin Upstash) no comparte cupo entre instancias serverless.
 - El "Reporte Vientos" del sidebar de Calima es contenido estático, no consume una API de clima.
@@ -306,7 +317,7 @@ docker compose up --build   # sirve cliente + API en el puerto 8080
 ## 📚 Documentación
 
 - [`docs/PRD.md`](docs/PRD.md) — requisitos, 5 fases y criterios de aceptación.
-- [`docs/adr/`](docs/adr/) — registros de decisión: arquitectura hexagonal (0001), perfiles (0002), Gemini server-side (0003), contenedores (0004) y rate limit (0005).
+- [`docs/adr/`](docs/adr/) — registros de decisión: arquitectura hexagonal (0001), perfiles (0002), Gemini server-side (0003), contenedores (0004), rate limit (0005) y solo-Gemini (0006).
 
 ## 🤝 Contribuciones
 
