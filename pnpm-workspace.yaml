@@ -1,0 +1,13 @@
+# Configuración de pnpm (la config vive aquí desde pnpm 10/11; el
+# campo "pnpm" de package.json ya no se lee).
+#
+# allowBuilds: pnpm bloquea los scripts de build (postinstall) de las
+# dependencias salvo que se autoricen explícitamente — con
+# strictDepBuilds activo por defecto, una instalación limpia (CI)
+# falla con ERR_PNPM_IGNORED_BUILDS si falta esta lista. Solo se
+# aprueban los dos paquetes con binarios que necesita el build:
+#   - esbuild    → bundler de Vite
+#   - @swc/core  → plugin SWC de Vite (compilación React)
+allowBuilds:
+  "@swc/core": true
+  esbuild: true
