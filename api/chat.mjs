@@ -1,3 +1,6 @@
+// src/ai-assistant/server/vercel-entry.ts
+import { Readable } from "node:stream";
+
 // src/ai-assistant/server/chat-handler.ts
 import { streamText } from "ai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
@@ -589,17 +592,57 @@ var errorResponse = (error) => {
 };
 
 // src/ai-assistant/server/vercel-entry.ts
-async function handler(request) {
-  return handleChat(request, {
-    ALIBABA_API_KEY: process.env.ALIBABA_API_KEY,
-    ALIBABA_BASE_URL: process.env.ALIBABA_BASE_URL,
-    FIRST_TOKEN_TIMEOUT_MS: process.env.FIRST_TOKEN_TIMEOUT_MS,
-    MAX_OUTPUT_TOKENS: process.env.MAX_OUTPUT_TOKENS,
-    HISTORY_WINDOW: process.env.HISTORY_WINDOW,
-    RATE_LIMIT_PER_DAY: process.env.RATE_LIMIT_PER_DAY,
-    UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
-    UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN
+var chatEnv = () => ({
+  ALIBABA_API_KEY: process.env.ALIBABA_API_KEY,
+  ALIBABA_BASE_URL: process.env.ALIBABA_BASE_URL,
+  FIRST_TOKEN_TIMEOUT_MS: process.env.FIRST_TOKEN_TIMEOUT_MS,
+  MAX_OUTPUT_TOKENS: process.env.MAX_OUTPUT_TOKENS,
+  HISTORY_WINDOW: process.env.HISTORY_WINDOW,
+  RATE_LIMIT_PER_DAY: process.env.RATE_LIMIT_PER_DAY,
+  UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
+  UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN
+});
+var readBody = async (req) => {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  return Buffer.concat(chunks);
+};
+var toWebRequest = async (req) => {
+  const headers = new Headers();
+  for (const [key, value] of Object.entries(req.headers)) {
+    if (value === void 0) continue;
+    if (Array.isArray(value)) value.forEach((v) => headers.append(key, v));
+    else headers.set(key, value);
+  }
+  const method = req.method ?? "GET";
+  const body = method === "GET" || method === "HEAD" ? void 0 : await readBody(req);
+  return new Request(`http://${req.headers.host ?? "localhost"}${req.url ?? "/"}`, {
+    method,
+    headers,
+    // Uint8Array para satisfacer el tipo BodyInit (Buffer no casa en TS5.x)
+    body: body ? new Uint8Array(body) : void 0
   });
+};
+var writeWebResponse = (response, res) => {
+  res.statusCode = response.status;
+  response.headers.forEach((value, key) => {
+    if (key !== "content-length") res.setHeader(key, value);
+  });
+  if (!response.body) {
+    res.end();
+    return;
+  }
+  Readable.fromWeb(response.body).pipe(res);
+};
+async function handler(request, response) {
+  if (response !== void 0 && typeof request.headers?.get !== "function") {
+    writeWebResponse(
+      await handleChat(await toWebRequest(request), chatEnv()),
+      response
+    );
+    return;
+  }
+  return handleChat(request, chatEnv());
 }
 export {
   handler as default
