@@ -405,6 +405,12 @@ const QUOTA_PATTERNS = [
   /\b429\b/,
   /resource.?exhausted/i,
   /too many requests/i,
+  // Texto literal de Alibaba con Free Quota Only activo (documentación
+  // oficial de Model Studio): HTTP 403 "The free tier of the model has
+  // been exhausted", código AllocationQuota.FreeTierOnly. Sin estos
+  // patrones saldría como 502 genérico en vez de 429 accionable.
+  /free.?tier/i,
+  /allocationquota/i,
 ];
 
 const errorResponse = (error: unknown): Response => {

@@ -264,6 +264,43 @@ describe("handleChat", () => {
     expect(body.error).toMatch(/cuota/i);
   });
 
+  it("Free Quota Only de Alibaba: 403 al agotarse la cuota responde 429, no 502", async () => {
+    // Mensaje literal de la documentación oficial de Model Studio cuando
+    // el interruptor Free Quota Only está activo y la cuota se agota
+    // (HTTP 403, código AllocationQuota.FreeTierOnly). Verificado contra
+    // la doc el 2026-12-27 al recomendar activar el interruptor.
+    mockStreamText.mockImplementation((options) => {
+      options.onError?.({
+        error: Object.assign(
+          new Error(
+            "The free tier of the model has been exhausted. If you wish to continue access the model on a paid basis, please disable the \"use free tier only\" mode in the management console. (AllocationQuota.FreeTierOnly)"
+          ),
+          { statusCode: 403 }
+        ),
+      });
+      return {
+        textStream: new ReadableStream<string>({
+          start(controller) {
+            controller.close();
+          },
+        }),
+      } as unknown as ReturnType<typeof streamText>;
+    });
+
+    const response = await handleChat(
+      post({
+        profileId: "generic",
+        messages: [{ role: "user", content: "hola" }],
+      }),
+      { ALIBABA_API_KEY: "test-key" },
+      INSTANT
+    );
+
+    expect(response.status).toBe(429);
+    const body = (await response.json()) as { error: string };
+    expect(body.error).toMatch(/cuota/i);
+  });
+
   it("SDK v5: si el modelo no existe (error por onError), baja a la reserva", async () => {
     mockStreamText
       .mockImplementationOnce((options) => {
