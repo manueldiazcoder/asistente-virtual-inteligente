@@ -13,7 +13,9 @@ export default async function handler(request: Request): Promise<Response> {
   // Cada entrada declara explícitamente qué variables de entorno reenvía:
   // el handler no ve el process.env completo, solo lo que necesita (DI).
   return handleChat(request, {
-    GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+    ALIBABA_API_KEY: process.env.ALIBABA_API_KEY,
+    ALIBABA_BASE_URL: process.env.ALIBABA_BASE_URL,
+    FIRST_TOKEN_TIMEOUT_MS: process.env.FIRST_TOKEN_TIMEOUT_MS,
     MAX_OUTPUT_TOKENS: process.env.MAX_OUTPUT_TOKENS,
     HISTORY_WINDOW: process.env.HISTORY_WINDOW,
     RATE_LIMIT_PER_DAY: process.env.RATE_LIMIT_PER_DAY,

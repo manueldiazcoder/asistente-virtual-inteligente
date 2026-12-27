@@ -3,7 +3,7 @@
  * topes de costo de R7 (ventana de 10 mensajes, 300 tokens de salida).
  *
  * No tocan red: el modo live se cubre con un doble del SDK de AI; la
- * conectividad real queda en chat.smoke.test.ts (con GEMINI_API_KEY).
+ * conectividad real queda en chat.smoke.test.ts (con ALIBABA_API_KEY).
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -146,12 +146,12 @@ describe("handleChat", () => {
 
     const response = await handleChat(
       post({ profileId: VALID_PROFILE_ID, messages }),
-      { GEMINI_API_KEY: "test-key" },
+      { ALIBABA_API_KEY: "test-key" },
       INSTANT
     );
 
     expect(response.status).toBe(200);
-    expect(response.headers.get("X-Assistant-Mode")).toBe("gemini");
+    expect(response.headers.get("X-Assistant-Mode")).toBe("alibaba");
 
     expect(mockStreamText).toHaveBeenCalledTimes(1);
     const args = streamArgs();
@@ -174,7 +174,7 @@ describe("handleChat", () => {
 
     const response = await handleChat(
       post({ profileId: "generic", messages }),
-      { GEMINI_API_KEY: "test-key", MAX_OUTPUT_TOKENS: "120", HISTORY_WINDOW: "4" },
+      { ALIBABA_API_KEY: "test-key", MAX_OUTPUT_TOKENS: "120", HISTORY_WINDOW: "4" },
       INSTANT
     );
 
@@ -197,7 +197,7 @@ describe("handleChat", () => {
 
     await handleChat(
       post({ profileId: "generic", messages }),
-      { GEMINI_API_KEY: "test-key", MAX_OUTPUT_TOKENS: "abc", HISTORY_WINDOW: "0" },
+      { ALIBABA_API_KEY: "test-key", MAX_OUTPUT_TOKENS: "abc", HISTORY_WINDOW: "0" },
       INSTANT
     );
 
@@ -222,7 +222,7 @@ describe("handleChat", () => {
         profileId: "generic",
         messages: [{ role: "user", content: "hola" }],
       }),
-      { GEMINI_API_KEY: "test-key" },
+      { ALIBABA_API_KEY: "test-key" },
       INSTANT
     );
 
@@ -255,7 +255,7 @@ describe("handleChat", () => {
         profileId: "generic",
         messages: [{ role: "user", content: "hola" }],
       }),
-      { GEMINI_API_KEY: "test-key" },
+      { ALIBABA_API_KEY: "test-key" },
       INSTANT
     );
 
@@ -268,7 +268,7 @@ describe("handleChat", () => {
     mockStreamText
       .mockImplementationOnce((options) => {
         options.onError?.({
-          error: new Error("models/gemini-x does not exist"),
+          error: new Error("models/deprecated-x does not exist"),
         });
         return {
           textStream: new ReadableStream<string>({
@@ -287,7 +287,7 @@ describe("handleChat", () => {
         profileId: "generic",
         messages: [{ role: "user", content: "hola" }],
       }),
-      { GEMINI_API_KEY: "test-key" },
+      { ALIBABA_API_KEY: "test-key" },
       INSTANT
     );
 
@@ -299,7 +299,7 @@ describe("handleChat", () => {
 
   it("devuelve 502 con instrucciones si ningún modelo está disponible", async () => {
     mockStreamText.mockImplementation(() => {
-      throw new Error("models/gemini-x does not exist");
+      throw new Error("models/deprecated-x does not exist");
     });
 
     const response = await handleChat(
@@ -307,14 +307,74 @@ describe("handleChat", () => {
         profileId: "generic",
         messages: [{ role: "user", content: "hola" }],
       }),
-      { GEMINI_API_KEY: "test-key" },
+      { ALIBABA_API_KEY: "test-key" },
       INSTANT
     );
 
     expect(response.status).toBe(502);
     const body = (await response.json()) as { error: string };
     expect(body.error).toMatch(/Modelos intentados/);
-    expect(body.error).toMatch(/gemini-flash-latest/);
+    expect(body.error).toMatch(/deepseek-v4-flash-0731/);
+  });
+
+  it("tope al primer token: un modelo colgado pasa a la reserva", async () => {
+    // Stream que nunca produce nada: simula el cuelgue real de
+    // gemini-flash-latest (2026-12-27). Sin el tope, handleChat se
+    // quedaría esperando para siempre en vez de bajar a la reserva.
+    const hanging = () =>
+      ({
+        textStream: new ReadableStream<string>({
+          start() {
+            /* nunca encola ni cierra */
+          },
+        }),
+      }) as unknown as ReturnType<typeof streamText>;
+
+    mockStreamText
+      .mockImplementationOnce(() => hanging())
+      .mockReturnValueOnce({
+        textStream: streamOf("ok"),
+      } as unknown as ReturnType<typeof streamText>);
+
+    const response = await handleChat(
+      post({
+        profileId: "generic",
+        messages: [{ role: "user", content: "hola" }],
+      }),
+      { ALIBABA_API_KEY: "test-key", FIRST_TOKEN_TIMEOUT_MS: "25" },
+      INSTANT
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("ok");
+    expect(mockStreamText).toHaveBeenCalledTimes(2);
+  });
+
+  it("tope al primer token: si todas las reservas cuelgan, 502 accionable", async () => {
+    mockStreamText.mockImplementation(
+      () =>
+        ({
+          textStream: new ReadableStream<string>({
+            start() {
+              /* nunca encola ni cierra */
+            },
+          }),
+        }) as unknown as ReturnType<typeof streamText>
+    );
+
+    const response = await handleChat(
+      post({
+        profileId: "generic",
+        messages: [{ role: "user", content: "hola" }],
+      }),
+      { ALIBABA_API_KEY: "test-key", FIRST_TOKEN_TIMEOUT_MS: "25" },
+      INSTANT
+    );
+
+    expect(response.status).toBe(502);
+    const body = (await response.json()) as { error: string };
+    expect(body.error).toMatch(/Sin primer token/);
+    expect(body.error).toMatch(/Modelos intentados/);
   });
 });
 
@@ -334,7 +394,7 @@ describe("R3: rate limiting por IP", () => {
 
   it("la consulta que rebasa el límite da 429 con retryAfter, sin tocar el proveedor", async () => {
     const ip = "203.0.113.10";
-    const env = { GEMINI_API_KEY: "test-key", RATE_LIMIT_PER_DAY: "2" };
+    const env = { ALIBABA_API_KEY: "test-key", RATE_LIMIT_PER_DAY: "2" };
     mockStreamText.mockImplementation(
       () =>
         ({ textStream: streamOf("ok") }) as unknown as ReturnType<

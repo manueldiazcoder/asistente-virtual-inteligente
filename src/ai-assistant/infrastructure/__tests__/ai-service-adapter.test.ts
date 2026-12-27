@@ -95,7 +95,7 @@ describe("adaptador de servicios de IA", () => {
       vi.fn(
         async () =>
           new Response(
-            JSON.stringify({ error: "Se agotó la cuota de la API de Gemini." }),
+            JSON.stringify({ error: "Se agotó la cuota de la API de Alibaba." }),
             { status: 429, headers: { "Content-Type": "application/json" } }
           )
       )

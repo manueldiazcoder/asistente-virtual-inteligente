@@ -15,9 +15,11 @@
  *   OpenAI:    https://developers.openai.com/api/docs/models
  *   Anthropic: https://platform.claude.com/docs/en/models/overview
  *   Gemini:    https://ai.google.dev/gemini-api/docs/models
+ *   Alibaba:   https://www.alibabacloud.com/help/en/model-studio/model-pricing
+ *              (verificado en vivo el 2026-12-27 con la key del proyecto)
  */
 
-export type RealProviderId = "openai" | "claude" | "gemini";
+export type RealProviderId = "openai" | "claude" | "gemini" | "alibaba";
 
 export interface ProviderModelConfig {
   /** Nombre del proveedor tal como aparece en los mensajes de error. */
@@ -54,11 +56,28 @@ export const AI_MODELS: Record<RealProviderId, ProviderModelConfig> = {
   gemini: {
     label: "Google Gemini",
     // Alias oficial de Google: apunta siempre al último Flash disponible.
-    primary: "gemini-flash-latest",
-    // Detrás de flash-latest está el 3.5 Flash (GA desde 2026-05-19).
-    fallbacks: ["gemini-3.5-flash", "gemini-2.5-flash"],
+    //
+    // OJO (verificación en vivo 2026-12-27): `gemini-flash-latest` se
+    // cuelga SIN responder en esta cuenta (5/5 intentos sin primer
+    // byte), así que no va en la cadena: un modelo que cuelga bloquea
+    // el handler a la espera del primer token. Primero va el alias
+    // verificado en funcionamiento; los fallbacks fallan rápido
+    // (404/retirado) en lugar de colgarse.
+    primary: "gemini-3.5-flash",
+    fallbacks: ["gemini-flash-lite-latest", "gemini-2.5-flash"],
     docsUrl: "https://ai.google.dev/gemini-api/docs/models",
-    lastVerified: "2026-10-12",
+    lastVerified: "2026-12-27",
+  },
+  alibaba: {
+    label: "Alibaba (DeepSeek/Qwen)",
+    // Cadena elegida y verificada en vivo el 2026-12-27 contra la key
+    // del proyecto (Model Studio, Singapur): ambos IDs respondieron
+    // 200 con streaming. El preferido va primero y el segundo actúa
+    // de reserva cuando Alibaba retire el primero del catálogo (ADR-0007).
+    primary: "deepseek-v4-flash-0731",
+    fallbacks: ["qwen3.5-flash"],
+    docsUrl: "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+    lastVerified: "2026-12-27",
   },
 };
 
@@ -74,6 +93,10 @@ export const getModelCandidates = (
 const MODEL_NOT_FOUND_PATTERNS = [
   "model_not_found",
   "does not exist",
+  // Texto literal de Google para un modelo retirado a cuentas nuevas
+  // (verificado en vivo 2026-12-27): "is no longer available to new
+  // users". Sin este patrón, un modelo retirado no activa la reserva.
+  "is no longer available",
   "no se encontró el modelo",
   "model: ",
   "not_found_error",
@@ -81,6 +104,11 @@ const MODEL_NOT_FOUND_PATTERNS = [
   "no models found",
   "unsupported model",
   "is unsupported",
+  // Texto literal de Alibaba DashScope para un ID retirado del catálogo
+  // (verificado en vivo 2026-12-27): "Model not exist." — no coincide
+  // con "does not exist", así que sin este patrón la reserva no salta.
+  "model not exist",
+  "model not found",
 ];
 
 /**

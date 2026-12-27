@@ -14,7 +14,7 @@ import {
   type RealProviderId,
 } from "../ai-models.ts";
 
-const PROVIDERS: RealProviderId[] = ["openai", "claude", "gemini"];
+const PROVIDERS: RealProviderId[] = ["openai", "claude", "gemini", "alibaba"];
 
 describe("registro de modelos", () => {
   it("cada proveedor declara modelo preferido y reservas, ninguno vacío", () => {
@@ -43,7 +43,14 @@ describe("registro de modelos", () => {
       "model_not_found",
       "model: claude-3-5-sonnet-20241022 does not exist",
       "NOT_FOUND: models/gemini-2.0-flash is not found for API version v1beta",
+      // Texto literal de Google en vivo (2026-12-27) al invocar un modelo
+      // retirado para cuentas nuevas.
+      "This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.5-flash-lite for the latest features and improvements.",
       "The model `x` is unsupported",
+      // Texto literal de Alibaba DashScope en vivo (2026-12-27) con un ID
+      // inexistente: "Model not exist." — sin este patrón la reserva no
+      // saltaba y el 502 salía sin intentar el siguiente modelo.
+      "Model not exist.",
     ];
 
     for (const message of MODEL_ERRORS) {
@@ -56,6 +63,10 @@ describe("registro de modelos", () => {
     // el sistema cambiaría de modelo sin motivo y escondería el problema real.
     const NOT_MODEL_ERRORS = [
       "Incorrect API key provided",
+      // Texto literal de DashScope en vivo (2026-12-27) con una key de
+      // otra región: es error de credencial, no de modelo — debe salir
+      // de inmediato sin gastar la cadena de reservas.
+      "Invalid API-key provided. For details, see: https://www.alibabacloud.com/help/en/model-studio/error-code#apikey-error",
       "Insufficient quota",
       "Rate limit reached",
       "fetch failed",

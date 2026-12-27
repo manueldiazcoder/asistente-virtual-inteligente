@@ -1,14 +1,14 @@
 /**
  * Smoke test del camino real: el handler de POST /api/chat contra
- * Gemini con la key del servidor.
+ * Alibaba (Model Studio) con la key del servidor.
  *
- * NO corre en CI ni en `pnpm test`: necesita GEMINI_API_KEY y gasta
- * centavos por ejecución. Se corre a mano antes de una demo:
+ * NO corre en CI ni en `pnpm test`: necesita ALIBABA_API_KEY y consume
+ * cuota del free tier. Se corre a mano antes de una demo:
  *
- *   GEMINI_API_KEY=AIza... pnpm test:smoke
+ *   ALIBABA_API_KEY=sk-... pnpm test:smoke
  *
  * Sin key se omite, igual que antes: un smoke parcial sigue siendo útil.
- * Si Google retiró el modelo, el fallo aparece con el mensaje accionable
+ * Si Alibaba retiró el modelo, el fallo aparece con el mensaje accionable
  * de buildModelErrorMessage (archivo a tocar y dónde mirar los IDs
  * vigentes). Ese es el objetivo: que el error diga qué hacer, no que
  * reviente en medio de una entrevista.
@@ -29,16 +29,16 @@ const askOnce = async (apiKey: string): Promise<string> => {
         ],
       }),
     }),
-    { GEMINI_API_KEY: apiKey }
+    { ALIBABA_API_KEY: apiKey }
   );
 
   expect(response.ok).toBe(true);
-  expect(response.headers.get("X-Assistant-Mode")).toBe("gemini");
+  expect(response.headers.get("X-Assistant-Mode")).toBe("alibaba");
   return response.text();
 };
 
-describe("smoke: POST /api/chat contra Gemini", () => {
-  const apiKey = process.env.GEMINI_API_KEY ?? "";
+describe("smoke: POST /api/chat contra Alibaba", () => {
+  const apiKey = process.env.ALIBABA_API_KEY ?? "";
 
   it.skipIf(!apiKey)(
     "responde con el modelo configurado",

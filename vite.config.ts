@@ -42,7 +42,9 @@ function devApi(): Plugin {
           })
 
           const response = await handleChat(request, {
-            GEMINI_API_KEY: env.GEMINI_API_KEY,
+            ALIBABA_API_KEY: env.ALIBABA_API_KEY,
+            ALIBABA_BASE_URL: env.ALIBABA_BASE_URL,
+            FIRST_TOKEN_TIMEOUT_MS: env.FIRST_TOKEN_TIMEOUT_MS,
             MAX_OUTPUT_TOKENS: env.MAX_OUTPUT_TOKENS,
             HISTORY_WINDOW: env.HISTORY_WINDOW,
             RATE_LIMIT_PER_DAY: env.RATE_LIMIT_PER_DAY,

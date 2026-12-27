@@ -179,7 +179,7 @@ export const getRateLimitStore = (env: RateLimitEnv): RateLimitStore =>
 /**
  * Consume una consulta del cupo. Política fail-open (ADR-0005): si el
  * almacén no responde, la consulta se permite y se avisa por log — el
- * techo de costo real es el free tier de Gemini + los topes de R7.
+ * techo de costo real es el free tier de Alibaba + los topes de R7.
  */
 export async function consumeQuote(
   env: RateLimitEnv,

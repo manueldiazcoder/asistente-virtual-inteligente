@@ -13,7 +13,7 @@
  *
  * Contrato (P2 del PRD):
  *   POST { profileId, messages }
- *     → 200 text/plain en streaming (cabecera X-Assistant-Mode: demo|gemini)
+ *     → 200 text/plain en streaming (cabecera X-Assistant-Mode: demo|alibaba)
  *     → 400 / 404 / 502 { error } en JSON
  *     → 429 { error, retryAfter } si se agota el cupo diario por IP (R3)
  *        o la cuota del proveedor (los dos casos llevan retryAfter cuando
@@ -21,7 +21,7 @@
  */
 
 import { streamText } from "ai";
-import { createGoogleGenerativeAI } from "@ai-sdk/google";
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { getProfile } from "../profiles/registry.ts";
 import type { AssistantProfile } from "../domain/models.ts";
 import {
@@ -39,7 +39,12 @@ import {
 
 /** Entorno que necesita el handler; lo aporta la entrada (api/ o el plugin). */
 export interface ChatEnv extends RateLimitEnv {
-  GEMINI_API_KEY?: string;
+  /** Key de Alibaba Cloud Model Studio (sin ella: modo demo). */
+  ALIBABA_API_KEY?: string;
+  /** Base URL del endpoint compatible con OpenAI (default: Singapur). */
+  ALIBABA_BASE_URL?: string;
+  /** ms de gracia para el primer token antes de pasar a la reserva. */
+  FIRST_TOKEN_TIMEOUT_MS?: string;
   /** R7 — tope de tokens de salida (default: MAX_OUTPUT_TOKENS). */
   MAX_OUTPUT_TOKENS?: string;
   /** R7 — tamaño de la ventana de historial (default: HISTORY_WINDOW). */
@@ -59,6 +64,18 @@ export const MAX_OUTPUT_TOKENS = 300;
 
 /** R7 — ventana de historial enviada al modelo (los últimos N mensajes). */
 export const HISTORY_WINDOW = 10;
+
+/**
+ * Tope al primer token: un modelo colgado (caso real: gemini-flash-latest
+ * el 2026-12-27) nunca produce el error "modelo no existe" que activa la
+ * reserva, y la cadena se quedaría esperando para siempre. Pasados estos
+ * ms sin el primer trozo, se aborta y se intenta el siguiente modelo.
+ */
+export const FIRST_TOKEN_TIMEOUT_MS = 20_000;
+
+/** Endpoint OpenAI-compatible por defecto: Singapur, región con free tier. */
+export const DEFAULT_ALIBABA_BASE_URL =
+  "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
 
 /** Entero positivo de env var; si falta o es basura, se usa el default. */
 const positiveInt = (raw: string | undefined, fallback: number): number => {
@@ -83,7 +100,7 @@ const json = (status: number, body: Record<string, unknown>): Response =>
     headers: { "Content-Type": "application/json; charset=utf-8" },
   });
 
-const textHeaders = (mode: "demo" | "gemini"): Record<string, string> => ({
+const textHeaders = (mode: "demo" | "alibaba"): Record<string, string> => ({
   "Content-Type": "text/plain; charset=utf-8",
   "X-Assistant-Mode": mode,
   "Cache-Control": "no-store",
@@ -94,7 +111,7 @@ const delay = (ms: number) =>
 
 /**
  * Oculta claves que una API pudiera filtrar en su mensaje de error
- * (Gemini llega a devolver la key invalidada en el texto).
+ * (llegan a devolver la key invalidada en el texto).
  */
 const redact = (text: string): string =>
   text.replace(/AIza[\w-]{10,}|sk-[A-Za-z0-9_-]{10,}/g, "[clave oculta]");
@@ -174,8 +191,16 @@ export async function handleChat(
   // R7: al modelo solo viajan los últimos `historyWindow` mensajes.
   const windowed = parsed.slice(-historyWindow);
 
-  const response = env.GEMINI_API_KEY
-    ? await liveResponse(profile, windowed, env.GEMINI_API_KEY, maxOutputTokens)
+  const response = env.ALIBABA_API_KEY
+    ? await liveResponse(profile, windowed, {
+        apiKey: env.ALIBABA_API_KEY,
+        baseURL: env.ALIBABA_BASE_URL || DEFAULT_ALIBABA_BASE_URL,
+        maxOutputTokens,
+        firstTokenTimeoutMs: positiveInt(
+          env.FIRST_TOKEN_TIMEOUT_MS,
+          FIRST_TOKEN_TIMEOUT_MS
+        ),
+      })
     : demoResponse(profile, parsed, demoTiming);
 
   // Telemetría mínima del cupo en las respuestas exitosas (R3).
@@ -232,17 +257,22 @@ const demoResponse = (
 };
 
 /**
- * Modo real: streaming desde Gemini con los topes de R7. Se lee el
- * primer trozo ANTES de devolver la Response: así un fallo inicial
- * (cuota agotada, clave inválida) sale con su status correcto en vez de
- * romper un stream ya iniciado.
+ * Modo real: streaming desde Alibaba (Model Studio) con los topes de
+ * R7. Se lee el primer trozo ANTES de devolver la Response: así un
+ * fallo inicial (cuota agotada, clave inválida) sale con su status
+ * correcto en vez de romper un stream ya iniciado.
  */
 const liveResponse = async (
   profile: AssistantProfile,
   messages: InboundMessage[],
-  apiKey: string,
-  maxOutputTokens: number
+  options: {
+    apiKey: string;
+    baseURL: string;
+    maxOutputTokens: number;
+    firstTokenTimeoutMs: number;
+  }
 ): Promise<Response> => {
+  const { apiKey, baseURL, maxOutputTokens, firstTokenTimeoutMs } = options;
   const modelMessages = messages.map((m) => ({
     role: m.role as "user" | "assistant" | "system",
     content: m.content,
@@ -250,32 +280,67 @@ const liveResponse = async (
   const attempted: string[] = [];
   let lastError: unknown;
 
-  // Se intenta el modelo preferido y, si la API dice que ya no existe, se
-  // baja a la siguiente reserva. Otros fallos (cuota, clave, red) no tienen
-  // nada que ver con el modelo, así que salen de inmediato.
+  // Un solo provider (ADR-0007): endpoint compatible con OpenAI de
+  // Model Studio. `enable_thinking: false` porque con el tope de 300
+  // tokens de R7 el razonamiento se comería la respuesta — verificado
+  // en vivo con deepseek y qwen: sin reasoning_content, respuesta
+  // completa dentro del tope.
+  const provider = createOpenAICompatible({
+    name: "alibaba",
+    baseURL,
+    apiKey,
+    transformRequestBody: (body) => ({ ...body, enable_thinking: false }),
+  });
+
+  // Se intenta el modelo preferido y, si la API dice que ya no existe
+  // (o se cuelga sin responder), se baja a la siguiente reserva. Otros
+  // fallos (cuota, clave, red) no tienen nada que ver con el modelo,
+  // así que salen de inmediato.
   //
   // OJO (AI SDK v5): los errores NO llegan lanzados — el SDK los entrega
   // por `onError` y CIERRA el stream (read() → done). Sin capturarlos, un
   // fallo de la API se interpretaría como "respuesta vacía" → 200.
-  for (const modelId of getModelCandidates("gemini")) {
+  for (const modelId of getModelCandidates("alibaba")) {
     attempted.push(modelId);
     let apiError: unknown;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const { textStream } = streamText({
-        model: createGoogleGenerativeAI({ apiKey }).chat(modelId),
+        model: provider.chatModel(modelId),
         system: profile.systemPrompt,
         messages: modelMessages,
         maxOutputTokens,
+        abortSignal: controller.signal,
         onError: ({ error }) => {
           apiError = error;
         },
       });
       const reader = textStream.getReader();
-      const first = await reader.read();
+
+      // Tope al primer token: si no llega nada en el plazo, se aborta
+      // y se pasa al siguiente modelo (la lección de gemini-flash-latest:
+      // un cuelgue no dispara por sí solo el patrón "modelo no existe").
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(
+            new FirstTokenTimeoutError(
+              `Sin primer token del modelo ${modelId} en ${firstTokenTimeoutMs} ms (¿cuelgue del proveedor?).`
+            )
+          );
+        }, firstTokenTimeoutMs);
+      });
+      const readPromise = reader.read();
+      // Si gana el timeout, el rechazo posterior del read abortado no
+      // debe quedar como promesa sin manejar.
+      void readPromise.catch(() => undefined);
+
+      const first = await Promise.race([readPromise, timeout]);
       if (first.done) {
         if (apiError === undefined) {
           // El modelo no generó ningún token: vacío legítimo, no error.
-          return new Response("", { headers: textHeaders("gemini") });
+          return new Response("", { headers: textHeaders("alibaba") });
         }
         if (isModelNotFoundError(apiError)) {
           lastError = apiError;
@@ -284,19 +349,29 @@ const liveResponse = async (
         return errorResponse(apiError);
       }
       return new Response(pumpFrom(reader, first.value), {
-        headers: textHeaders("gemini"),
+        headers: textHeaders("alibaba"),
       });
     } catch (error) {
+      // Cuelgue del modelo: se intenta la siguiente reserva.
+      if (error instanceof FirstTokenTimeoutError) {
+        lastError = error;
+        continue;
+      }
       // El SDK v5 casi nunca lanza; se cubre el caso (errores síncronos).
       if (!isModelNotFoundError(error)) return errorResponse(error);
       lastError = error;
+    } finally {
+      clearTimeout(timer);
     }
   }
 
   return json(502, {
-    error: buildModelErrorMessage("gemini", attempted, lastError),
+    error: buildModelErrorMessage("alibaba", attempted, lastError),
   });
 };
+
+/** Marca un fallo por cuelgue del primer token (no es error de modelo). */
+class FirstTokenTimeoutError extends Error {}
 
 /** Convierte el stream de strings del SDK en bytes listos para HTTP. */
 const pumpFrom = (
@@ -338,7 +413,7 @@ const errorResponse = (error: unknown): Response => {
   if (statusCode === 429 || QUOTA_PATTERNS.some((pattern) => pattern.test(reason))) {
     return json(429, {
       error:
-        "Se agotó la cuota de la API de Gemini. Vuelve a intentarlo más tarde.",
+        "Se agotó la cuota de la API de Alibaba. Vuelve a intentarlo más tarde.",
     });
   }
   return json(502, { error: `El proveedor de IA falló: ${reason}` });

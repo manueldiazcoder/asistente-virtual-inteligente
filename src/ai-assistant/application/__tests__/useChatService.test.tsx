@@ -95,7 +95,7 @@ describe("useChatService", () => {
   });
 
   it("si el servidor responde con error, queda como mensaje visible en el chat", async () => {
-    stubError(429, "Se agotó la cuota de la API de Gemini.");
+    stubError(429, "Se agotó la cuota de la API de Alibaba.");
     const { result } = renderHook(() => useChatService());
 
     await act(async () => {
