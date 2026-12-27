@@ -7,7 +7,7 @@
  * mismo módulo que ejecuta el plugin de Vite durante `pnpm dev`.
  */
 
-import { handleChat } from "../src/ai-assistant/server/chat-handler.ts";
+import { handleChat } from "../src/ai-assistant/server/chat-handler";
 
 export default async function handler(request: Request): Promise<Response> {
   // Cada entrada declara explícitamente qué variables de entorno reenvía:
