@@ -81,4 +81,14 @@ export default defineConfig({
     tailwindcss(),
     devApi(),
   ],
+  server: {
+    // Vite por defecto bindea `localhost` y Node resuelve eso a ::1
+    // primero: el servidor queda escuchando SOLO en IPv6. El reenvío de
+    // puertos de VS Code (devcontainers) conecta por IPv4 (127.0.0.1):
+    // connection refused → el reenvío acepta la conexión del navegador
+    // pero nunca llega a ningún sitio → cuelgue infinito. Fijar IPv4
+    // hace que funcione en devcontainers y, de regalo, evita exponer el
+    // dev server a la red local.
+    host: '127.0.0.1',
+  },
 })
