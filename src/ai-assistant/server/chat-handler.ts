@@ -70,6 +70,12 @@ export const HISTORY_WINDOW = 10;
  * el 2026-12-27) nunca produce el error "modelo no existe" que activa la
  * reserva, y la cadena se quedaría esperando para siempre. Pasados estos
  * ms sin el primer trozo, se aborta y se intenta el siguiente modelo.
+ *
+ * OJO: esto NO es configuración — el valor editable vive en `.env`
+ * (FIRST_TOKEN_TIMEOUT_MS). Esta constante es solo el colchón por si la
+ * variable falta en alguna entrada que no lee `.env` (pnpm start, o una
+ * instancia de Vercel sin la casilla marcada): sin ella, un hueco en la
+ * config desactivaría la protección en silencio.
  */
 export const FIRST_TOKEN_TIMEOUT_MS = 20_000;
 
