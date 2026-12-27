@@ -26,7 +26,7 @@ El objetivo del proyecto cambia: quiere ser **una plantilla/demo de tus habilida
 
 1. **Motor desacoplado**: cero referencias a Calima fuera de la configuración de perfiles — verificar con `grep -ri calima` fuera de `profiles/` = 0 resultados.
 2. **Alta de un asistente nuevo sin tocar el motor**: agregar un archivo de perfil + registrarlo; objetivo ≤ 30 min siguiendo la guía del README.
-3. **Economía predecible y gratis**: keys solo en variables de entorno del servidor, proveedor en tier gratuito (Gemini), rate limit activo por IP — ninguna API key en el bundle del cliente (auditable: `grep` de patrones `AIza|sk-` en `dist/` = 0).
+3. **Economía predecible y gratis**: keys solo en variables de entorno del servidor, proveedor en tier gratuito (Alibaba Model Studio desde 2026-12-27 — ADR-0007; era Gemini), rate limit activo por IP — ninguna API key en el bundle del cliente (auditable: `grep` de patrones `AIza|sk-` en `dist/` = 0).
 4. **Calima conserva su calidad actual**: mismas respuestas, mismo streaming, misma identidad visual, suite de tests en verde (adaptada).
 5. **El README comunica la nueva visión**: plantilla + ejemplo, con guía paso a paso de "crear un nuevo asistente".
 
@@ -36,7 +36,7 @@ El objetivo del proyecto cambia: quiere ser **una plantilla/demo de tus habilida
 - **Autenticación o cuentas de usuario** — el rate limit anónimo por IP cubre el objetivo de costo; las cuentas añaden complejidad sin valor para la demo.
 - **Persistencia de conversaciones** — recargar limpia la página; simplifica el estado y evita decisiones de storage prematuras.
 - **Entrenamiento o fine-tuning de modelos** — la personalización es vía system prompt y configuración, no ML.
-- **Multi-proveedor en la UI del usuario** — v1 es Gemini gratis server-side; otros proveedores quedan como capacidad interna del proxy (P2).
+- **Multi-proveedor en la UI del usuario** — v1 es un solo proveedor gratis server-side (Gemini hasta 2026-12-27, hoy Alibaba — ADR-0007); otros proveedores quedan como capacidad interna del proxy (P2).
 
 ## Historias de usuario
 
@@ -69,10 +69,10 @@ El objetivo del proyecto cambia: quiere ser **una plantilla/demo de tus habilida
 
 **R2 — Proxy server-side**
 - Endpoint (`POST /api/chat`) en Vercel Functions que recibe `{ profileId, messages }`, resuelve el perfil, aplica el system prompt y hace streaming de la respuesta al cliente.
-- La key (`GEMINI_API_KEY`) vive **solo** en variables de entorno del servidor.
+- La key (`ALIBABA_API_KEY` — antes `GEMINI_API_KEY`, ver ADR-0007) vive **solo** en variables de entorno del servidor.
 - El cliente pasa a consumir el endpoint (nuevo adaptador en `infrastructure` que implementa el contrato `IAIService` existente — el dominio no cambia).
 - La cadena de reservas de modelos (`ai-models.ts`) y el mensaje de error accionable se reutilizan **server-side**.
-- Sin `GEMINI_API_KEY` en local, el endpoint responde en modo demo (mock del perfil) — el proyecto sigue siendo ejecutable sin costo ni configuración.
+- Sin `ALIBABA_API_KEY` en local, el endpoint responde en modo demo (mock del perfil) — el proyecto sigue siendo ejecutable sin costo ni configuración.
 - [x] El bundle del cliente no contiene la key ni patrones `AIza|sk-`
 - [x] Streaming end-to-end: los tokens llegan al chat incrementalmente a través del proxy
 - [x] Un error del proveedor se muestra en el chat como mensaje legible, no como excepción cruda

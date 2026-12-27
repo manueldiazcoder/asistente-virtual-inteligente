@@ -1,6 +1,6 @@
 # ADR-0006: Solo Gemini free tier — sin otros proveedores LLM
 
-- **Estado:** Aceptado
+- **Estado:** Reemplazado por [ADR-0007](0007-alibaba-reemplaza-a-gemini.md) (2026-12-27)
 - **Fecha:** 2026-12-26
 - **Relacionado con:** ADR-0003 (Gemini en servidor y endpoint único), R7 del PRD (control de costos)
 

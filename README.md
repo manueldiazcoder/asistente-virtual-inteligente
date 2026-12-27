@@ -9,7 +9,7 @@
 
 **Plantilla de asistente virtual con IA, lista para personalizar.** Incluye un perfil de ejemplo real —**Calima Darién**, un asistente turístico para visitantes del Lago Calima (Valle del Cauca, Colombia)— que demuestra lo que la plantilla puede hacer: streaming token a token, límite de consultas por IP, modo demo sin costo y despliegue con un solo comando.
 
-![Asistente respondiendo una consulta en streaming](docs/screenshots/chat-gemini-response.png)
+![Asistente respondiendo una consulta en streaming](docs/screenshots/chat-response.png)
 
 *El perfil de ejemplo respondiendo en streaming: el system prompt del perfil aporta todo el conocimiento del tema; el código no cambia.*
 
@@ -37,7 +37,7 @@ Este repositorio tiene **dos lecturas**:
 1. **Una plantilla** (`Asistente Base`): arquitectura hexagonal, sistema de perfiles, endpoint único de chat con streaming, límite de consultas por IP y modo demo. Todo desacoplado del tema concreto: el código no menciona ningún asistente en particular.
 2. **Un ejemplo** (`Calima Darién`): un perfil completo dentro de `src/ai-assistant/profiles/` con el conocimiento de un destino turístico real —vientos, deportes náuticos, alojamiento con rangos de precio, gastronomía y cultura— para mostrar la plantilla funcionando de punta a punta.
 
-**Qué no es:** no es un SaaS con usuarios ni base de datos (no guarda conversaciones), no es multi-proveedor (habla con Google Gemini desde el servidor) y no necesita cuenta ni tarjeta para probarlo (modo demo).
+**Qué no es:** no es un SaaS con usuarios ni base de datos (no guarda conversaciones), no es multi-proveedor (habla con Alibaba Model Studio desde el servidor) y no necesita cuenta ni tarjeta para probarlo (modo demo).
 
 ## ✨ Características
 
@@ -46,8 +46,8 @@ Este repositorio tiene **dos lecturas**:
 - 🧑‍🤝‍🧑 **Sistema de perfiles** — cada asistente es un archivo de configuración (texto + system prompt); cambiar de asistente no toca la lógica (ADR-0002).
 - 🔀 **Selector en runtime** — cambia entre los perfiles registrados desde la propia UI (esquina superior derecha); la conversación se reinicia con el saludo del nuevo asistente y el siguiente mensaje viaja con su system prompt.
 - ⚡ **Streaming token a token** — la respuesta se pinta en tiempo real vía el endpoint único `POST /api/chat`.
-- 🤖 **Gemini server-side** — la API key vive en el servidor, nunca en el navegador (ADR-0003).
-- 🛡️ **Cadena de reservas de modelos** — si Google retira un modelo, se intenta el siguiente; el error dice exactamente qué archivo cambiar.
+- 🤖 **IA server-side** — la API key del proveedor vive en el servidor, nunca en el navegador (ADR-0003).
+- 🛡️ **Cadena de reservas de modelos** — si Alibaba retira un modelo, se intenta el siguiente (y si uno se cuelga, el tope al primer token lo salta); el error dice exactamente qué archivo cambiar.
 - 🚦 **Límite de 30 consultas/día por IP** — ventana diaria, configurable por env var, con Upstash Redis opcional en producción (ADR-0005).
 - 💰 **Topes de costo por consulta** — longitud de respuesta e historial configurables (R7).
 - 🧱 **Arquitectura hexagonal** — `domain` / `application` / `infrastructure` / `presentation` + `server/`, con dependencias apuntando hacia adentro.
@@ -74,7 +74,7 @@ cd asistente-virtual-inteligente
 docker compose up --build
 ```
 
-Abre [http://localhost:8080](http://localhost:8080). Sin `.env` corre en **modo demo**; para respuestas reales copia `.env.example` a `.env` y pon `GEMINI_API_KEY` (ver [Configuración](#-configuración)).
+Abre [http://localhost:8080](http://localhost:8080). Sin `.env` corre en **modo demo**; para respuestas reales copia `.env.example` a `.env` y pon `ALIBABA_API_KEY` (ver [Configuración](#-configuración)).
 
 ### Opción B — Desarrollo local
 
@@ -100,7 +100,7 @@ El repo incluye un [`.devcontainer`](.devcontainer/devcontainer.json) (Node 22 +
 | `pnpm lint` | ESLint sobre todo el repo |
 | `pnpm test` | Suite de unidad (sin red ni API key) |
 | `pnpm test:watch` | Tests en modo watch |
-| `pnpm test:smoke` | Una pregunta real a Gemini (requiere `GEMINI_API_KEY`) |
+| `pnpm test:smoke` | Una pregunta real a Alibaba (requiere `ALIBABA_API_KEY`) |
 
 ## 🧑‍🎨 Crear un nuevo asistente
 
@@ -165,7 +165,7 @@ El registro es el **único** punto de declaración (ADR-0002): el servidor (`/ap
  getProfile(profileId)             2) carga el system prompt del perfil
        │
        ▼
- streamText (AI SDK v5 → Gemini)   3) prompt + últimos N mensajes del
+ streamText (AI SDK v5 → Alibaba)   3) prompt + últimos N mensajes del
        │   ── token ── token ──▶     historial (ventana configurable)
        ▼
  flujo HTTP en streaming           el cliente pinta en vivo
@@ -189,7 +189,7 @@ No hay base de datos vectorial: a esta escala, el dominio se inyecta directo en 
 
 ### Modelos con cadena de reservas
 
-Los IDs de modelo se declaran **una sola vez** en `src/ai-assistant/infrastructure/ai-models.ts`. Al enviar un mensaje se intenta el modelo preferido (`gemini-flash-latest`, alias oficial que Google actualiza solo); si la API responde que ya no existe, se baja a la siguiente reserva. Otros fallos (clave inválida, sin cuota, red) no se confunden con errores de modelo: se propagan con un mensaje accionable (`502` con el archivo a editar) o con `429` cuando se trata de cuota.
+Los IDs de modelo se declaran **una sola vez** en `src/ai-assistant/infrastructure/ai-models.ts`. Al enviar un mensaje se intenta el modelo preferido (`deepseek-v4-flash-0731`); si la API responde que ya no existe (o si el modelo se cuelga sin mandar el primer token en el plazo de `FIRST_TOKEN_TIMEOUT_MS`), se baja a la siguiente reserva (`qwen3.5-flash`). Otros fallos (clave inválida, sin cuota, red) no se confunden con errores de modelo: se propagan con un mensaje accionable (`502` con el archivo a editar) o con `429` cuando se trata de cuota. Así la demo sobrevive a las rotaciones de catálogo de Alibaba sin tocar código.
 
 ## 🏗️ Arquitectura
 
@@ -199,7 +199,7 @@ src/ai-assistant/
 │                     # IAIService. Sin dependencias de nada externo.
 ├── application/      # Casos de uso — useChatService: estado del chat y
 │                     # orquestación del streaming.
-├── infrastructure/   # Adaptadores — ProxyAIService (Gemini vía /api/chat),
+├── infrastructure/   # Adaptadores — ProxyAIService (LLM vía /api/chat),
 │                     # registro de modelos, datos del demo.
 ├── presentation/     # UI React — páginas (Home, AssistantChat) y componentes.
 ├── profiles/         # Perfiles: generic.ts (plantilla), calima.ts (ejemplo),
@@ -222,7 +222,9 @@ Todas las variables son **opcionales**: sin nada configurado, la app corre en mo
 
 | Variable | Default | Qué hace |
 |---|---|---|
-| `GEMINI_API_KEY` | *(vacío)* | Key de [Google AI Studio](https://aistudio.google.com/apikey) (gratis). Sin ella: modo demo. |
+| `ALIBABA_API_KEY` | *(vacío)* | Key de [Alibaba Cloud Model Studio](https://bailian.console.alibabacloud.com/) (región Singapur, con cuota gratis). Sin ella: modo demo. |
+| `ALIBABA_BASE_URL` | `https://dashscope-intl.aliyuncs.com/compatible-mode/v1` | Endpoint compatible con OpenAI. El default es Singapur (única región con free tier); cámbialo si tu key es de otra región (Beijing, Virginia…). |
+| `FIRST_TOKEN_TIMEOUT_MS` | `20000` | ms de gracia para el primer token antes de pasar al modelo de reserva. Protege contra modelos que se cuelgan sin responder. |
 | `VITE_ACTIVE_PROFILE` | `calima` | Perfil visible en la UI (solo afecta al cliente). |
 | `RATE_LIMIT_PER_DAY` | `30` | Consultas permitidas por IP al día. `0` desactiva el límite. |
 | `UPSTASH_REDIS_REST_URL` / `_TOKEN` | *(vacío)* | Upstash Redis REST para que el cupo sobreviva entre instancias serverless. Sin ellas: contador en memoria. |
@@ -230,15 +232,17 @@ Todas las variables son **opcionales**: sin nada configurado, la app corre en mo
 | `HISTORY_WINDOW` | `10` | Últimos mensajes del historial que se envían al modelo (R7). |
 | `PORT` | `8080` | Puerto del mini-servidor (`server.ts`). |
 
-### ¿Por qué solo Gemini (y no OpenAI o Claude)?
+### ¿Por qué solo Alibaba (y no OpenAI, Claude o Gemini)?
 
-Es una **decisión deliberada, no una omisión** ([ADR-0006](docs/adr/0006-solo-gemini-free-tier.md)):
+Es una **decisión deliberada, no una omisión** ([ADR-0007](docs/adr/0007-alibaba-reemplaza-a-gemini.md), que reemplaza al ADR-0006):
 
-- **Costo $0 real** — Gemini free tier es el único de los tres que no cobra por token. OpenAI y Claude siempre requieren saldo: conectarlos rompería la promesa *"gratis, out of the box"* de esta plantilla.
-- **Cero fricción** — quien clona no necesita tarjeta ni billing: una key gratis de [Google AI Studio](https://aistudio.google.com/apikey) basta, o ni siquiera eso (el modo demo corre sin key).
+- **Costo $0 real** — Model Studio ofrece cuota gratis (≈1M de tokens por modelo, válida 90 días) y su interruptor **Free Quota Only** corta el acceso al agotarse en vez de facturar. OpenAI y Claude siempre cobran por token: conectarlos rompería la promesa *"gratis, out of the box"* de esta plantilla.
+- **Verificado en vivo, no en teoría** — el 2026-12-27 la key de Alibaba respondió `200` + streaming con los dos modelos de la cadena, mientras Google devolvía `503` intermitente y un modelo que se colgaba. La decisión se tomó midiendo.
+- **Catálogo que rota, sin romperse** — si Alibaba retira un modelo, la cadena de reservas baja al siguiente automáticamente (y un modelo colgado salta por el tope al primer token): la demo no depende de que un ID siga vigente.
+- **Cero fricción** — quien clona no necesita tarjeta ni billing: una key gratis de Model Studio basta, o ni siquiera eso (el modo demo corre sin key).
 - **Mantenimiento acotado** — cada proveedor duplica claves, cuotas, cadenas de modelos que caducan y tests; el objetivo del proyecto es demostrar arquitectura, no ser un gateway multi-proveedor.
 
-Por lo tanto **no existen `OPENAI_API_KEY` ni `ANTHROPIC_API_KEY`**: añadir una variable de ese nombre no conecta nada. Si de verdad necesitas otro proveedor, haz *fork* y sigue el **punto de extensión** del ADR-0006 — el cambio queda acotado a `chat-handler.ts` + un paquete, porque el frontend y el streaming no dependen del proveedor (AI SDK v5).
+Por lo tanto **no existen `GEMINI_API_KEY`, `OPENAI_API_KEY` ni `ANTHROPIC_API_KEY`**: añadir una variable de ese nombre no conecta nada. Si de verdad necesitas otro proveedor, haz *fork* y sigue el **punto de extensión** del ADR-0007 — el cambio queda acotado a `chat-handler.ts` + un paquete, porque el frontend y el streaming no dependen del proveedor (AI SDK v5).
 
 ## 🚦 Límite de consultas
 
@@ -252,25 +256,25 @@ Implementa ADR-0005 (ver `docs/adr/0005-rate-limit-por-ip.md`):
 ## 🧪 Tests
 
 ```bash
-pnpm test          # 52 tests de unidad, sin red ni API key
-pnpm test:smoke    # una pregunta real a Gemini (requiere GEMINI_API_KEY)
+pnpm test          # 54 tests de unidad, sin red ni API key
+pnpm test:smoke    # una pregunta real a Alibaba (requiere ALIBABA_API_KEY)
 ```
 
 La suite cubre lo que puede romperse y conviene atrapar antes:
 
 - **Rate limit** (`rate-limit.test.ts`): ventana UTC, TTL, IPs independientes, almacén de memoria, pipeline de Upstash y política fail-open.
-- **Handler** (`chat-handler.test.ts`): validación, ventana de historial, tope de salida, cupo por IP **antes** del proveedor, mapeo de errores del SDK v5 a `429`/`502` y modo demo.
+- **Handler** (`chat-handler.test.ts`): validación, ventana de historial, tope de salida, tope al primer token (modelos colgados), cupo por IP **antes** del proveedor, mapeo de errores del SDK v5 a `429`/`502` y modo demo.
 - **Registro de modelos** (`ai-models.test.ts`): cadena de reservas y mensajes accionables.
 - **Adaptador y hook** (`ai-service-adapter.test.ts`, `useChatService.test.tsx`): fábrica, streaming del demo, errores legibles en el chat y reinicio de la conversación al cambiar de perfil.
 - **Perfiles** (`profiles/__tests__/index.test.ts`, `ProfileSwitcher.test.tsx`): store del perfil activo (cambio, suscripción, validación) y el selector en la UI.
-- **Smoke** (`chat.smoke.test.ts`): una pregunta real a Gemini. Sin key se omite, no falla.
+- **Smoke** (`chat.smoke.test.ts`): una pregunta real a Alibaba. Sin key se omite, no falla.
 
 ## 🚀 Despliegue
 
 ### Vercel (producción)
 
 1. Importa el repo en Vercel — detecta `api/chat.ts` como Serverless Function y el build de Vite para el cliente.
-2. Añade `GEMINI_API_KEY` (y opcionalmente el resto de variables) en *Project → Settings → Environment Variables*.
+2. Añade `ALIBABA_API_KEY` (y opcionalmente el resto de variables) en *Project → Settings → Environment Variables*.
 3. *(Opcional)* Añade la integración [Upstash for Vercel](https://upstash.com): crea las dos variables `UPSTASH_REDIS_REST_*` con nombres estándar y el cupo pasa a ser persistente.
 
 ### Cualquier host con Docker
@@ -281,12 +285,12 @@ docker compose up --build   # sirve cliente + API en el puerto 8080
 
 ## 📊 Estado, limitaciones y roadmap
 
-**Estado:** plantilla funcional con la suite en verde (52 pruebas), CI en GitHub Actions (`lint` + `test` + `build`), desplegable en Vercel y ejecutable con un solo comando Docker.
+**Estado:** plantilla funcional con la suite en verde (54 pruebas), CI en GitHub Actions (`lint` + `test` + `build`), desplegable en Vercel y ejecutable con un solo comando Docker.
 
 **Limitaciones conocidas:**
 
 - El modo demo responde con guiones preescritos; no ejecuta IA real.
-- Solo soporta **Gemini** (free tier); otros proveedores LLM están fuera del alcance por decisión — ver [Configuración](#-configuración) y ADR-0006.
+- Solo soporta **Alibaba** (free tier de Model Studio); otros proveedores LLM están fuera del alcance por decisión — ver [Configuración](#-configuración) y ADR-0007.
 - No hay persistencia: la conversación se pierde al recargar.
 - El contador en memoria (sin Upstash) no comparte cupo entre instancias serverless.
 - El "Reporte Vientos" del sidebar de Calima es contenido estático, no consume una API de clima.
@@ -306,7 +310,7 @@ docker compose up --build   # sirve cliente + API en el puerto 8080
 | Build | Vite 7 |
 | Estilos | Tailwind CSS 4 |
 | Routing | React Router 7 |
-| IA | Vercel AI SDK 5 + `@ai-sdk/google` (Gemini) |
+| IA | Vercel AI SDK 5 + `@ai-sdk/openai-compatible` (Alibaba DashScope) |
 | Backend | Vercel Serverless Functions (`api/chat.ts`) y mini-servidor Node (`server.ts`) |
 | Rate limit | Upstash Redis REST (sin SDK) o memoria en proceso |
 | Entorno | Docker / Compose + Dev Containers |
@@ -317,7 +321,7 @@ docker compose up --build   # sirve cliente + API en el puerto 8080
 ## 📚 Documentación
 
 - [`docs/PRD.md`](docs/PRD.md) — requisitos, 5 fases y criterios de aceptación.
-- [`docs/adr/`](docs/adr/) — registros de decisión: arquitectura hexagonal (0001), perfiles (0002), Gemini server-side (0003), contenedores (0004), rate limit (0005) y solo-Gemini (0006).
+- [`docs/adr/`](docs/adr/) — registros de decisión: arquitectura hexagonal (0001), perfiles (0002), Gemini server-side (0003), contenedores (0004), rate limit (0005), solo-Gemini (0006, reemplazado) y Alibaba como único proveedor (0007).
 
 ## 🤝 Contribuciones
 

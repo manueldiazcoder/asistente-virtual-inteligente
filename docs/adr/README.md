@@ -15,7 +15,8 @@ opinión cambia, se escribe un ADR nuevo que lo reemplaza.
 | [0003](0003-gemini-en-servidor-y-fin-del-byok.md) | Aceptado | Gemini en servidor, fin del BYOK y endpoint único `POST /api/chat` |
 | [0004](0004-entorno-contenedorizado.md) | Aceptado | Entorno de desarrollo y ejecución contenedorizados (Devcontainer + Dockerfile) |
 | [0005](0005-rate-limit-por-ip.md) | Aceptado | Rate limiting por IP con ventana diaria, Upstash o memoria, fail-open |
-| [0006](0006-solo-gemini-free-tier.md) | Aceptado | Solo Gemini free tier: sin otros proveedores LLM |
+| [0006](0006-solo-gemini-free-tier.md) | Reemplazado por ADR-0007 | Solo Gemini free tier: sin otros proveedores LLM |
+| [0007](0007-alibaba-reemplaza-a-gemini.md) | Aceptado | Alibaba (Model Studio) como único proveedor LLM: reemplaza al ADR-0006 |
 
 ## Convenciones
 
