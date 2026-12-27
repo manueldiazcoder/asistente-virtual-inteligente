@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && pnpm build:api",
+    "build:api": "esbuild src/ai-assistant/server/vercel-entry.ts --bundle --platform=node --format=esm --packages=external --outfile=api/chat.mjs",
+    "vercel-build": "pnpm build",
     "start": "node server.ts",
     "lint": "eslint .",
     "preview": "vite preview",
@@ -35,6 +37,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react-swc": "^4.2.2",
     "autoprefixer": "^10.4.22",
+    "esbuild": "^0.28.2",
     "eslint": "^9.39.1",
     "eslint-plugin-react-hooks": "^7.0.1",
     "eslint-plugin-react-refresh": "^0.4.24",

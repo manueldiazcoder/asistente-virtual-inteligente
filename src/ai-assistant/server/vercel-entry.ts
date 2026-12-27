@@ -3,11 +3,16 @@
  *
  * Firma Web (Request → Response): el runtime Node de Vercel soporta
  * streaming con ReadableStream sin configuración extra (ADR-0003).
- * Toda la lógica vive en src/ai-assistant/server/chat-handler.ts — el
- * mismo módulo que ejecuta el plugin de Vite durante `pnpm dev`.
+ * Toda la lógica vive en ./chat-handler.ts — el mismo módulo que
+ * ejecuta el plugin de Vite durante `pnpm dev`.
+ *
+ * OJO: este archivo es solo la FUENTE. Vercel NO empaqueta src/ en
+ * las functions (solo api/), así que `pnpm build:api` genera
+ * api/chat.mjs como bundle autocontenido con esbuild, y es ese .mjs
+ * (no este .ts) el que se despliega. Ver api/.gitignore.
  */
 
-import { handleChat } from "../src/ai-assistant/server/chat-handler";
+import { handleChat } from "./chat-handler";
 
 export default async function handler(request: Request): Promise<Response> {
   // Cada entrada declara explícitamente qué variables de entorno reenvía:
