@@ -1,4 +1,0 @@
-# api/ es100% generado: Vercel NO empaqueta src/ en sus functions,
-# así que pnpm build:api (esbuild) produce aquí chat.mjs autocontenido.
-# Solo se commitea este .gitignore; el bundle se regenera en cada build.
-*.mjs
