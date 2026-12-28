@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/assets/asistenteLogo-800.png" alt="Logo de Calima IA" width="240" />
+</p>
+
 # Asistente Base 🤖
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -8,6 +12,8 @@
 [![License](https://img.shields.io/badge/License-Custom-red.svg)](LICENSE)
 
 **Plantilla de asistente virtual con IA, lista para personalizar.** Incluye un perfil de ejemplo real —**Calima Darién**, un asistente turístico para visitantes del Lago Calima (Valle del Cauca, Colombia)— que demuestra lo que la plantilla puede hacer: streaming token a token, límite de consultas por IP, modo demo sin costo y despliegue con un solo comando.
+
+**Demo ya desplegada: [iacalima.vercel.app](https://iacalima.vercel.app)**
 
 ![Asistente respondiendo una consulta en streaming](docs/screenshots/chat-response.png)
 
