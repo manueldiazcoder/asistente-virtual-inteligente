@@ -24,62 +24,62 @@
   </defs>
   <g
      id="layer1"
-     transform="translate(2.9980469e-5,-2.0980837e-5)">
+     transform="translate(-2.0980837e-5,-2.0980837e-5)">
+    <rect
+       style="fill:#ffffff;stroke:#0061ca;stroke-width:43.5439;stroke-linejoin:round;stroke-dasharray:none;stroke-opacity:1"
+       id="rect3"
+       width="3660.1597"
+       height="3660.1597"
+       x="21.771971"
+       y="21.771971" />
     <g
-       id="g4">
-      <rect
-         style="fill:#ffffff;stroke:#0061ca;stroke-width:43.5439;stroke-linejoin:round;stroke-dasharray:none;stroke-opacity:1"
-         id="rect3"
-         width="3660.1597"
-         height="3660.1597"
-         x="21.771971"
-         y="21.771971" />
+       id="g8"
+       transform="translate(0,-159.93271)">
       <g
-         id="g2"
-         transform="translate(-1683.5018,-1717.1718)">
+         id="g4">
         <rect
            style="fill:#0061ca;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linejoin:round;stroke-dasharray:none"
            id="rect2"
            width="824.91718"
            height="824.91724"
-           x="3114.4756"
-           y="2693.6064" />
+           x="1430.9738"
+           y="976.43463" />
         <circle
            style="fill:#0061ca;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linejoin:round;stroke-dasharray:none"
            id="circle2"
-           cx="2516.8359"
-           cy="3106.0615"
+           cx="833.33417"
+           cy="1388.8898"
            r="833.33417" />
         <circle
            style="fill:#0061ca;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linejoin:round;stroke-dasharray:none"
            id="circle3"
-           cx="4537.0293"
-           cy="3106.0615"
+           cx="2853.5276"
+           cy="1388.8898"
            r="833.33417" />
         <ellipse
            style="fill:#ffffff;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linejoin:round;stroke-dasharray:none"
            id="ellipse3"
-           cx="2516.8359"
-           cy="3106.0615"
+           cx="833.33417"
+           cy="1388.8898"
            rx="664.9834"
            ry="664.98346" />
         <ellipse
            style="fill:#ffffff;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linejoin:round;stroke-dasharray:none"
            id="ellipse4"
-           cx="4537.0293"
-           cy="3106.0615"
+           cx="2853.5276"
+           cy="1388.8898"
            rx="664.9834"
            ry="664.98346" />
-        <rect
-           style="fill:#0061ca;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linejoin:round;stroke-dasharray:none"
-           id="rect61-6"
-           width="1683.5017"
-           height="841.75085"
-           x="1.8189894e-12"
-           y="16835.016"
-           clip-path="url(#clipPath57-7)"
-           transform="translate(2693.6027,-12794.612)" />
       </g>
+      <rect
+         style="fill:#0061ca;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linejoin:round;stroke-dasharray:none"
+         id="rect61-6"
+         width="1683.5017"
+         height="841.75085"
+         x="1.8189894e-12"
+         y="16835.016"
+         clip-path="url(#clipPath57-7)"
+         transform="translate(1010.1009,-14191.918)" />
     </g>
   </g>
 </svg>
