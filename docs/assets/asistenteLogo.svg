@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Created with Inkscape (http://www.inkscape.org/) -->
+
+<svg
+   width="1945.0907"
+   height="1491.5474"
+   viewBox="0 0 8663.949 6643.7469"
+   version="1.1"
+   id="svg1"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs1">
+    <clipPath
+       clipPathUnits="userSpaceOnUse"
+       id="clipPath57-7">
+      <circle
+         style="fill:#ff6f3c;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linejoin:round;stroke-dasharray:none"
+         id="circle58-5"
+         cx="833.33417"
+         cy="16826.6"
+         r="833.33417" />
+    </clipPath>
+  </defs>
+  <g
+     id="layer1"
+     transform="translate(-45.129677,-45.129677)">
+    <g
+       id="g1">
+      <rect
+         style="fill:#ffffff;fill-opacity:0;stroke:#0061ca;stroke-width:0;stroke-linejoin:round;stroke-dasharray:none;stroke-opacity:1"
+         id="rect3-7"
+         width="8663.9492"
+         height="6643.7471"
+         x="45.129677"
+         y="45.129677" />
+      <circle
+         style="fill:#0061ca;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linejoin:round;stroke-dasharray:none"
+         id="circle5"
+         cx="1675.085"
+         cy="3358.5867"
+         r="833.33417" />
+      <circle
+         style="fill:#0061ca;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linejoin:round;stroke-dasharray:none"
+         id="circle17"
+         cx="4368.6875"
+         cy="1675.085"
+         r="833.33417" />
+      <circle
+         style="fill:#0061ca;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linejoin:round;stroke-dasharray:none"
+         id="circle4"
+         cx="7027.5986"
+         cy="3358.5867"
+         r="833.33417" />
+      <rect
+         style="fill:#ffffff;stroke:#0061ca;stroke-width:50.5051;stroke-linejoin:round;stroke-dasharray:none;stroke-opacity:1"
+         id="rect3"
+         width="5373.9072"
+         height="3353.7051"
+         x="1708.7542"
+         y="1708.7542" />
+      <rect
+         style="fill:none;stroke:none;stroke-width:2.00161;stroke-linejoin:round;stroke-dasharray:none"
+         id="rect17"
+         width="7018.8252"
+         height="4997.958"
+         x="842.19281"
+         y="841.77789" />
+      <rect
+         style="fill:#0061ca;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linejoin:round;stroke-dasharray:none"
+         id="rect2"
+         width="824.91718"
+         height="824.91724"
+         x="3956.2263"
+         y="2525.2561" />
+      <circle
+         style="fill:#0061ca;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linejoin:round;stroke-dasharray:none"
+         id="circle2"
+         cx="3358.5867"
+         cy="2937.7112"
+         r="833.33417" />
+      <circle
+         style="fill:#0061ca;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linejoin:round;stroke-dasharray:none"
+         id="circle3"
+         cx="5378.7803"
+         cy="2937.7112"
+         r="833.33417" />
+      <ellipse
+         style="fill:#ffffff;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linejoin:round;stroke-dasharray:none"
+         id="ellipse3"
+         cx="3358.5867"
+         cy="2937.7112"
+         rx="664.9834"
+         ry="664.98346" />
+      <ellipse
+         style="fill:#ffffff;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linejoin:round;stroke-dasharray:none"
+         id="ellipse4"
+         cx="5378.7803"
+         cy="2937.7112"
+         rx="664.9834"
+         ry="664.98346" />
+      <rect
+         style="fill:#0061ca;fill-opacity:1;stroke:#000000;stroke-width:0;stroke-linejoin:round;stroke-dasharray:none"
+         id="rect61-6"
+         width="1683.5017"
+         height="841.75085"
+         x="1.8189894e-12"
+         y="16835.016"
+         clip-path="url(#clipPath57-7)"
+         transform="translate(3535.3535,-12962.962)" />
+    </g>
+  </g>
+</svg>
