@@ -1,7 +1,3 @@
-<p align="center">
-  <img src="docs/assets/asistenteLogo-800.png" alt="Logo de Calima IA" width="240" />
-</p>
-
 # Asistente Base 🤖
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
@@ -195,7 +191,7 @@ No hay base de datos vectorial: a esta escala, el dominio se inyecta directo en 
 
 ### Modelos con cadena de reservas
 
-Los IDs de modelo se declaran **una sola vez** en `src/ai-assistant/infrastructure/ai-models.ts`, y la cadena activa se resuelve en tres niveles (ADR-0008): primero la variable de entorno `AI_MODELS` (una línea en `.env` o en el dashboard de Vercel), después el catálogo de alternativas `src/ai-assistant/infrastructure/ai-models.config.ts` (con fecha de expiración por modelo; las marcadas `retired` no entran en la cadena) y, si faltan ambos, el registro en código. Al enviar un mensaje se intenta el modelo preferido (`qwen4-35b-a3b`); si la API responde que ya no existe (o si el modelo se cuelga sin mandar el primer token en el plazo de `FIRST_TOKEN_TIMEOUT_MS`), se baja a la siguiente reserva (`qwen3.8-flash`). Otros fallos (clave inválida, sin cuota, red) no se confunden con errores de modelo: se propagan con un mensaje accionable (`502` con la variable de entorno a editar) o con `429` cuando se trata de cuota. Así la demo sobrevive a las rotaciones de catálogo de Alibaba sin tocar código.
+Los IDs de modelo se declaran **una sola vez** en `src/ai-assistant/infrastructure/ai-models.ts`, y la cadena activa se resuelve en tres niveles (ADR-0008): primero la variable de entorno `AI_MODELS` (una línea en `.env` o en el dashboard de Vercel), después el catálogo de alternativas `src/ai-assistant/infrastructure/ai-models.config.ts` (con fecha de expiración por modelo; las marcadas `retired` no entran en la cadena) y, si faltan ambos, el registro en código. Al enviar un mensaje se intenta el modelo preferido (`qwen4-35b-a3b`); si la API responde que ya no existe (o si el modelo se cuelga sin mandar el primer token en el plazo de `FIRST_TOKEN_TIMEOUT_MS`), se baja a la siguiente reserva (`qwen3.8-flash`). Si **toda** la cadena se agota, el **auto-descubrimiento** (ADR-0009) consulta `GET /models` con la misma key, filtra candidatos de texto y sondea hasta 3 hasta encontrar uno con cuota viva — que se usa en esa misma petición (cabecera `X-Assistant-Discovered: true`); se apaga con `AI_DISCOVERY=off`. Otros fallos (clave inválida, red) no se confunden con errores de modelo: se propagan con un mensaje accionable (`502` con la variable de entorno a editar) o con `429` cuando toda la cadena se quedó sin cuota (la cuota es por modelo, así que un modelo sin cuota primero baja a la reserva). Así la demo sobrevive a las rotaciones de catálogo de Alibaba sin tocar código ni intervención humana.
 
 ## 🏗️ Arquitectura
 
@@ -237,6 +233,7 @@ Todas las variables son **opcionales**: sin nada configurado, la app corre en mo
 | `MAX_OUTPUT_TOKENS` | `300` | Tope de tokens de salida por consulta (control de costo, R7). |
 | `HISTORY_WINDOW` | `10` | Últimos mensajes del historial que se envían al modelo (R7). |
 | `AI_MODELS` | *(vacío)* | Cadena de modelos de Alibaba en orden de intento (p. ej. `qwen4-35b-a3b,qwen3.8-flash,qwen4-max`). Sin ella manda el catálogo `ai-models.config.ts`. Un solo sitio para cambiar el modelo activo (ADR-0008). |
+| `AI_DISCOVERY` | `on` | Auto-descubrimiento (ADR-0009): si toda la cadena se agota, consulta `GET /models` con la misma key y sondea candidatos hasta encontrar uno con cuota viva. `off` lo apaga. |
 | `PORT` | `8080` | Puerto del mini-servidor (`server.ts`). |
 
 ### ¿Por qué solo Alibaba (y no OpenAI, Claude o Gemini)?

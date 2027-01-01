@@ -34,8 +34,10 @@ import {
 import {
   buildModelErrorMessage,
   getModelCandidates,
+  getRetiredModelIds,
   isModelNotFoundError,
 } from "../infrastructure/ai-models.ts";
+import { discoverAliveModel } from "../infrastructure/model-discovery.ts";
 
 /** Entorno que necesita el handler; lo aporta la entrada (api/ o el plugin). */
 export interface ChatEnv extends RateLimitEnv {
@@ -51,6 +53,8 @@ export interface ChatEnv extends RateLimitEnv {
   HISTORY_WINDOW?: string;
   /** Cadena de modelos de Alibaba en orden de intento (ver ai-models.ts). */
   AI_MODELS?: string;
+  /** Interruptor del auto-descubrimiento (ADR-0009): on (default) | off. */
+  AI_DISCOVERY?: string;
 }
 
 /** Cadencia del modo demo (latencia "de red" + retardo por token). */
@@ -96,6 +100,14 @@ const positiveInt = (raw: string | undefined, fallback: number): number => {
     : fallback;
 };
 
+/**
+ * Interruptor del auto-descubrimiento (ADR-0009): `AI_DISCOVERY`.
+ * Cualquier valor vacío o no reconocido deja el nivel 4 ACTIVADO —
+ * apagarlo debe ser una decisión explícita, no un olvido.
+ */
+const isDiscoveryEnabled = (raw: string | undefined): boolean =>
+  !raw || !["off", "false", "0", "no"].includes(raw.trim().toLowerCase());
+
 /** Mensaje aceptado por el endpoint (el cliente no envía ids ni timestamps). */
 interface InboundMessage {
   role: "user" | "assistant";
@@ -108,9 +120,15 @@ const json = (status: number, body: Record<string, unknown>): Response =>
     headers: { "Content-Type": "application/json; charset=utf-8" },
   });
 
-const textHeaders = (mode: "demo" | "alibaba"): Record<string, string> => ({
+const textHeaders = (
+  mode: "demo" | "alibaba",
+  model?: string
+): Record<string, string> => ({
   "Content-Type": "text/plain; charset=utf-8",
   "X-Assistant-Mode": mode,
+  // Modelo que respondió: permite verificar en producción cuál de la
+  // cadena (o cuál descubierto) contestó, sin mirar logs del proveedor.
+  ...(model ? { "X-Assistant-Model": model } : {}),
   "Cache-Control": "no-store",
 });
 
@@ -209,6 +227,7 @@ export async function handleChat(
           FIRST_TOKEN_TIMEOUT_MS
         ),
         modelsEnv: env.AI_MODELS,
+        discovery: isDiscoveryEnabled(env.AI_DISCOVERY),
       })
     : demoResponse(profile, parsed, demoTiming);
 
@@ -265,11 +284,27 @@ const demoResponse = (
   return new Response(stream, { headers: textHeaders("demo") });
 };
 
+/** Resultado de un intento de modelo: guía qué hace el handler después. */
+type AttemptOutcome =
+  /** El modelo respondió (o terminó vacío): se devuelve la Response. */
+  | { kind: "responded"; response: Response }
+  /** Modelo retirado o colgado: se baja a la siguiente reserva. */
+  | { kind: "gone"; error: unknown }
+  /** Cuota agotada de ESTE modelo (la cuota es por modelo, ADR-0009). */
+  | { kind: "quota"; error: unknown }
+  /** Clave inválida, red u otro fallo: sale de inmediato, sin reservas. */
+  | { kind: "failed"; error: unknown };
+
 /**
  * Modo real: streaming desde Alibaba (Model Studio) con los topes de
  * R7. Se lee el primer trozo ANTES de devolver la Response: así un
  * fallo inicial (cuota agotada, clave inválida) sale con su status
  * correcto en vez de romper un stream ya iniciado.
+ *
+ * Cadena de rescate en 4 niveles (ADR-0008 + ADR-0009):
+ *   1. AI_MODELS (env) → 2. catálogo → 3. registro → 4. discovery
+ * El nivel 4 consulta GET /models con la misma key y sondea candidatos
+ * de texto hasta encontrar uno con cuota viva.
  */
 const liveResponse = async (
   profile: AssistantProfile,
@@ -281,16 +316,22 @@ const liveResponse = async (
     firstTokenTimeoutMs: number;
     /** Cadena de modelos del entorno (`AI_MODELS`), si la hay (ADR-0008). */
     modelsEnv?: string;
+    /** Nivel 4 activo (ADR-0009, default: on). */
+    discovery?: boolean;
   }
 ): Promise<Response> => {
-  const { apiKey, baseURL, maxOutputTokens, firstTokenTimeoutMs, modelsEnv } =
-    options;
+  const {
+    apiKey,
+    baseURL,
+    maxOutputTokens,
+    firstTokenTimeoutMs,
+    modelsEnv,
+    discovery = true,
+  } = options;
   const modelMessages = messages.map((m) => ({
     role: m.role as "user" | "assistant" | "system",
     content: m.content,
   }));
-  const attempted: string[] = [];
-  let lastError: unknown;
 
   // Un solo provider (ADR-0007): endpoint compatible con OpenAI de
   // Model Studio. `enable_thinking: false` porque con el tope de 300
@@ -304,16 +345,15 @@ const liveResponse = async (
     transformRequestBody: (body) => ({ ...body, enable_thinking: false }),
   });
 
-  // Se intenta el modelo preferido y, si la API dice que ya no existe
-  // (o se cuelga sin responder), se baja a la siguiente reserva. Otros
-  // fallos (cuota, clave, red) no tienen nada que ver con el modelo,
-  // así que salen de inmediato.
-  //
-  // OJO (AI SDK v5): los errores NO llegan lanzados — el SDK los entrega
-  // por `onError` y CIERRA el stream (read() → done). Sin capturarlos, un
-  // fallo de la API se interpretaría como "respuesta vacía" → 200.
-  for (const modelId of getModelCandidates("alibaba", { AI_MODELS: modelsEnv })) {
-    attempted.push(modelId);
+  /**
+   * Intenta UN modelo y clasifica el resultado. No decide el flujo:
+   * eso lo hace el bucle de la cadena (y el rescate del nivel 4).
+   *
+   * OJO (AI SDK v5): los errores NO llegan lanzados — el SDK los entrega
+   * por `onError` y CIERRA el stream (read() → done). Sin capturarlos, un
+   * fallo de la API se interpretaría como "respuesta vacía" → 200.
+   */
+  const attemptModel = async (modelId: string): Promise<AttemptOutcome> => {
     let apiError: unknown;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -352,31 +392,89 @@ const liveResponse = async (
       if (first.done) {
         if (apiError === undefined) {
           // El modelo no generó ningún token: vacío legítimo, no error.
-          return new Response("", { headers: textHeaders("alibaba") });
+          return {
+            kind: "responded",
+            response: new Response("", {
+              headers: textHeaders("alibaba", modelId),
+            }),
+          };
         }
-        if (isModelNotFoundError(apiError)) {
-          lastError = apiError;
-          continue; // modelo retirado: se intenta la reserva
-        }
-        return errorResponse(apiError);
+        if (isModelNotFoundError(apiError))
+          return { kind: "gone", error: apiError };
+        if (isQuotaError(apiError)) return { kind: "quota", error: apiError };
+        return { kind: "failed", error: apiError };
       }
-      return new Response(pumpFrom(reader, first.value), {
-        headers: textHeaders("alibaba"),
-      });
+      return {
+        kind: "responded",
+        response: new Response(pumpFrom(reader, first.value), {
+          headers: textHeaders("alibaba", modelId),
+        }),
+      };
     } catch (error) {
       // Cuelgue del modelo: se intenta la siguiente reserva.
-      if (error instanceof FirstTokenTimeoutError) {
-        lastError = error;
-        continue;
-      }
+      if (error instanceof FirstTokenTimeoutError)
+        return { kind: "gone", error };
       // El SDK v5 casi nunca lanza; se cubre el caso (errores síncronos).
-      if (!isModelNotFoundError(error)) return errorResponse(error);
-      lastError = error;
+      if (isModelNotFoundError(error)) return { kind: "gone", error };
+      if (isQuotaError(error)) return { kind: "quota", error };
+      return { kind: "failed", error };
     } finally {
       clearTimeout(timer);
     }
+  };
+
+  const attempted: string[] = [];
+  let lastError: unknown;
+  let quotaError: unknown;
+
+  // Se intenta el modelo preferido y, si la API dice que ya no existe
+  // (o se cuelga sin responder), se baja a la siguiente reserva. La
+  // cuota agotada TAMBIÉN baja: Alibaba da 1M de tokens por modelo, así
+  // que un modelo sin cuota no implica que la reserva esté sin cuota
+  // (caso real 2027-01-01: deepseek sin cuota, qwen4 con ella). Solo
+  // fallos ajenos al modelo (clave, red) salen de inmediato.
+  for (const modelId of getModelCandidates("alibaba", {
+    AI_MODELS: modelsEnv,
+  })) {
+    attempted.push(modelId);
+    const outcome = await attemptModel(modelId);
+    if (outcome.kind === "responded") return outcome.response;
+    if (outcome.kind === "failed") return errorResponse(outcome.error);
+    if (outcome.kind === "quota") {
+      quotaError = outcome.error;
+      continue;
+    }
+    lastError = outcome.error; // gone
   }
 
+  // Nivel 4 (ADR-0009): la cadena entera se agotó — auto-descubrimiento.
+  // GET /models con la misma key, candidatos de texto que no estén en la
+  // cadena ni retirados, sondas baratas (10 tokens) hasta MAX_PROBES.
+  if (discovery) {
+    const discovered = await discoverAliveModel({
+      apiKey,
+      baseURL,
+      excluded: attempted,
+      retired: getRetiredModelIds("alibaba"),
+    });
+    if (discovered) {
+      attempted.push(discovered);
+      const outcome = await attemptModel(discovered);
+      if (outcome.kind === "responded") {
+        outcome.response.headers.set("X-Assistant-Discovered", "true");
+        return outcome.response;
+      }
+      // El descubierto también falló: NO se reintenta discovery (evita
+      // bucles); se cae en el error de abajo.
+      if (outcome.kind === "failed") return errorResponse(outcome.error);
+      if (outcome.kind === "quota") quotaError = outcome.error;
+      else lastError = outcome.error;
+    }
+  }
+
+  // Sin rescate: ¿hubo cuota agotada en algún intento? → 429 con su
+  // mensaje; si todo fue modelo retirado/colgado → 502 accionable.
+  if (quotaError !== undefined) return errorResponse(quotaError);
   return json(502, {
     error: buildModelErrorMessage("alibaba", attempted, lastError),
   });
@@ -425,14 +523,23 @@ const QUOTA_PATTERNS = [
   /allocationquota/i,
 ];
 
-const errorResponse = (error: unknown): Response => {
+/** ¿Este error significa "cuota agotada" (→429)? Extraído para que el
+ *  handler distinga cuota de fallo de modelo antes de decidir. */
+const isQuotaError = (error: unknown): boolean => {
   const reason = redact(error instanceof Error ? error.message : String(error));
   const statusCode = (error as { statusCode?: number } | null)?.statusCode;
-  if (statusCode === 429 || QUOTA_PATTERNS.some((pattern) => pattern.test(reason))) {
+  return (
+    statusCode === 429 || QUOTA_PATTERNS.some((pattern) => pattern.test(reason))
+  );
+};
+
+const errorResponse = (error: unknown): Response => {
+  if (isQuotaError(error)) {
     return json(429, {
       error:
         "Se agotó la cuota de la API de Alibaba. Vuelve a intentarlo más tarde.",
     });
   }
+  const reason = redact(error instanceof Error ? error.message : String(error));
   return json(502, { error: `El proveedor de IA falló: ${reason}` });
 };

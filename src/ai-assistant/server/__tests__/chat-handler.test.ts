@@ -61,6 +61,17 @@ const streamArgs = () =>
 
 beforeEach(() => {
   mockStreamText.mockReset();
+  // El nivel 4 (ADR-0009) consulta GET /models cuando la cadena se
+  // agota: sin este stub los tests tocarían red real. Devuelve lista
+  // vacía → el descubrimiento no encuentra nada y el flujo de error
+  // queda igual que antes. Los tests del discovery lo re-stubbean.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ data: [] }),
+    })
+  );
 });
 
 afterEach(() => {
@@ -207,15 +218,22 @@ describe("handleChat", () => {
   });
 
   it("devuelve 429 en JSON cuando la API reporta cuota agotada", async () => {
-    mockStreamText.mockReturnValue({
-      textStream: new ReadableStream<string>({
-        pull(controller) {
-          controller.error(
-            new Error("429 RESOURCE_EXHAUSTED: Quota exceeded for quota metric")
-          );
-        },
-      }),
-    } as unknown as ReturnType<typeof streamText>);
+    // La cuota es POR MODELO (1M de tokens c/u): el handler baja a la
+    // reserva antes de rendirse, y solo responde 429 cuando TODA la
+    // cadena se quedó sin cuota (ADR-0009). Cada intento necesita un
+    // stream nuevo: el SDK real crea uno por invocación.
+    mockStreamText.mockImplementation(
+      () =>
+        ({
+          textStream: new ReadableStream<string>({
+            pull(controller) {
+              controller.error(
+                new Error("429 RESOURCE_EXHAUSTED: Quota exceeded for quota metric")
+              );
+            },
+          }),
+        }) as unknown as ReturnType<typeof streamText>
+    );
 
     const response = await handleChat(
       post({
@@ -229,6 +247,9 @@ describe("handleChat", () => {
     expect(response.status).toBe(429);
     const body = (await response.json()) as { error: string };
     expect(body.error).toMatch(/cuota/i);
+    // La cuota de un modelo no rinde a las reservas: se gastó la cadena
+    // completa (y el discovery no encontró nada con la key del test).
+    expect(mockStreamText.mock.calls.length).toBeGreaterThanOrEqual(3);
   });
 
   it("SDK v5: un error por onError con stream cerrado responde 429, no 200 vacío", async () => {
@@ -353,6 +374,77 @@ describe("handleChat", () => {
     expect(body.error).toMatch(/Modelos intentados/);
     // Lista la cadena real resuelta (catálogo: el preferido primero).
     expect(body.error).toMatch(/qwen4-35b-a3b/);
+  });
+
+  it("nivel 4: si toda la cadena se agota, rescata un modelo vivo de /models", async () => {
+    // Toda la cadena (3 modelos) dice "Model not exist" — el escenario
+    // de rotación de catálogo. El nivel 4 consulta /models, sondea el
+    // candidato encontrado y responde con él (ADR-0009).
+    mockStreamText
+      .mockImplementationOnce(() => {
+        throw new Error("Model not exist.");
+      })
+      .mockImplementationOnce(() => {
+        throw new Error("Model not exist.");
+      })
+      .mockImplementationOnce(() => {
+        throw new Error("Model not exist.");
+      })
+      .mockReturnValueOnce({
+        textStream: streamOf("rescatado"),
+      } as unknown as ReturnType<typeof streamText>);
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.endsWith("/models")) {
+          return {
+            ok: true,
+            json: async () => ({ data: [{ id: "qwen-rescate" }] }),
+          } as Response;
+        }
+        // Sonda del candidato: viva.
+        return { ok: true, status: 200, json: async () => ({}) } as Response;
+      })
+    );
+
+    const response = await handleChat(
+      post({
+        profileId: "generic",
+        messages: [{ role: "user", content: "hola" }],
+      }),
+      { ALIBABA_API_KEY: "test-key" },
+      INSTANT
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe("rescatado");
+    expect(response.headers.get("X-Assistant-Discovered")).toBe("true");
+    expect(response.headers.get("X-Assistant-Model")).toBe("qwen-rescate");
+    // 3 intentos de la cadena + 1 del modelo descubierto.
+    expect(mockStreamText).toHaveBeenCalledTimes(4);
+  });
+
+  it("AI_DISCOVERY=off apaga el nivel 4: nunca consulta /models", async () => {
+    mockStreamText.mockImplementation(() => {
+      throw new Error("Model not exist.");
+    });
+    const fetchMock = vi.fn();
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await handleChat(
+      post({
+        profileId: "generic",
+        messages: [{ role: "user", content: "hola" }],
+      }),
+      { ALIBABA_API_KEY: "test-key", AI_DISCOVERY: "off" },
+      INSTANT
+    );
+
+    expect(response.status).toBe(502);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("tope al primer token: un modelo colgado pasa a la reserva", async () => {

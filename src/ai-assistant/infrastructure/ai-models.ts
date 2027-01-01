@@ -180,3 +180,15 @@ export const buildModelErrorMessage = (
     `Última verificación del catálogo: ${config.lastVerified}.`,
   ].join("\n");
 };
+
+/**
+ * IDs `retired` del catálogo de un proveedor: referencias históricas que
+ * NO deben gastar intentos ni en la cadena ni en el auto-descubrimiento
+ * del nivel 4 (ADR-0009).
+ */
+export const getRetiredModelIds = (
+  provider: RealProviderId
+): readonly string[] =>
+  (MODEL_CATALOG[provider]?.models ?? [])
+    .filter((model) => model.retired)
+    .map((model) => model.id);

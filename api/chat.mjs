@@ -407,6 +407,123 @@ var buildModelErrorMessage = (provider, attempted, cause) => {
     `\xDAltima verificaci\xF3n del cat\xE1logo: ${config.lastVerified}.`
   ].join("\n");
 };
+var getRetiredModelIds = (provider) => (MODEL_CATALOG[provider]?.models ?? []).filter((model) => model.retired).map((model) => model.id);
+
+// src/ai-assistant/infrastructure/model-discovery.ts
+var DEFAULT_BASE_URL = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
+var MAX_PROBES = 3;
+var PROBE_TIMEOUT_MS = 15e3;
+var DISCOVERY_CACHE_TTL_MS = 10 * 6e4;
+var NON_CHAT_PATTERNS = [
+  /embedding/i,
+  /audio/i,
+  /image/i,
+  /video/i,
+  /realtime/i,
+  /omni/i,
+  /ocr/i,
+  /tts/i,
+  /asr/i,
+  /rerank/i,
+  /search/i,
+  /wan/i,
+  // wanx/wan: difusión de imagen/video
+  /diffusion/i,
+  /vl[-.]/i,
+  // qwen3-vl, qwen-vl: visión
+  /vision/i,
+  /mindlab/i,
+  /decision[-.]?model/i
+];
+var PREFERRED_PATTERNS = [
+  /^qwen4-/i,
+  /^qwen3\.8/i,
+  /^deepseek-v4\.1/i,
+  /^glm-5/i,
+  /^kimi/i
+];
+var isTextChatModel = (id) => NON_CHAT_PATTERNS.every((pattern) => !pattern.test(id));
+var preferenceScore = (id) => {
+  const index = PREFERRED_PATTERNS.findIndex((pattern) => pattern.test(id));
+  return index === -1 ? PREFERRED_PATTERNS.length : index;
+};
+var rankDiscoveryCandidates = (ids, options = {}) => {
+  const { excluded = [], retired = [] } = options;
+  const seen = /* @__PURE__ */ new Set();
+  return ids.filter((id) => typeof id === "string" && id.trim().length > 0).filter((id) => {
+    if (excluded.includes(id) || retired.includes(id)) return false;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return isTextChatModel(id);
+  }).sort((a, b) => preferenceScore(a) - preferenceScore(b));
+};
+var listModelIds = async (apiKey, baseURL, fetchImpl = fetch) => {
+  try {
+    const response = await fetchImpl(`${baseURL}/models`, {
+      headers: { Authorization: `Bearer ${apiKey}` }
+    });
+    if (!response.ok) return [];
+    const payload = await response.json();
+    if (!Array.isArray(payload?.data)) return [];
+    return payload.data.map((entry) => entry?.id).filter((id) => typeof id === "string");
+  } catch {
+    return [];
+  }
+};
+var probeModel = async (model, options) => {
+  const { apiKey, baseURL, probeTimeoutMs, fetchImpl } = options;
+  try {
+    const response = await fetchImpl(`${baseURL}/chat/completions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model,
+        messages: [{ role: "user", content: "Responde solo con: OK" }],
+        max_tokens: 10,
+        enable_thinking: false
+      }),
+      signal: AbortSignal.timeout(probeTimeoutMs)
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+};
+var discoveredCache = null;
+var discoverAliveModel = async (options) => {
+  const {
+    apiKey,
+    baseURL = DEFAULT_BASE_URL,
+    excluded = [],
+    retired = [],
+    maxProbes = MAX_PROBES,
+    probeTimeoutMs = PROBE_TIMEOUT_MS,
+    now = Date.now(),
+    fetchImpl = fetch
+  } = options;
+  const probeOptions = { apiKey, baseURL, probeTimeoutMs, fetchImpl };
+  if (discoveredCache && now - discoveredCache.at < DISCOVERY_CACHE_TTL_MS && !excluded.includes(discoveredCache.model)) {
+    if (await probeModel(discoveredCache.model, probeOptions)) {
+      return discoveredCache.model;
+    }
+    discoveredCache = null;
+  }
+  const ids = await listModelIds(apiKey, baseURL, fetchImpl);
+  const candidates = rankDiscoveryCandidates(ids, { excluded, retired }).slice(
+    0,
+    maxProbes
+  );
+  for (const model of candidates) {
+    if (await probeModel(model, probeOptions)) {
+      discoveredCache = { model, at: now };
+      return model;
+    }
+  }
+  return null;
+};
 
 // src/ai-assistant/server/chat-handler.ts
 var DEFAULT_DEMO_TIMING = { latencyMs: 600, tokenMs: 50 };
@@ -418,13 +535,17 @@ var positiveInt = (raw, fallback) => {
   const value = Number(raw);
   return raw !== void 0 && raw.trim() !== "" && Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback;
 };
+var isDiscoveryEnabled = (raw) => !raw || !["off", "false", "0", "no"].includes(raw.trim().toLowerCase());
 var json = (status, body) => new Response(JSON.stringify(body), {
   status,
   headers: { "Content-Type": "application/json; charset=utf-8" }
 });
-var textHeaders = (mode) => ({
+var textHeaders = (mode, model) => ({
   "Content-Type": "text/plain; charset=utf-8",
   "X-Assistant-Mode": mode,
+  // Modelo que respondió: permite verificar en producción cuál de la
+  // cadena (o cuál descubierto) contestó, sin mirar logs del proveedor.
+  ...model ? { "X-Assistant-Model": model } : {},
   "Cache-Control": "no-store"
 });
 var delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -478,7 +599,8 @@ async function handleChat(request, env, demoTiming = DEFAULT_DEMO_TIMING) {
       env.FIRST_TOKEN_TIMEOUT_MS,
       FIRST_TOKEN_TIMEOUT_MS
     ),
-    modelsEnv: env.AI_MODELS
+    modelsEnv: env.AI_MODELS,
+    discovery: isDiscoveryEnabled(env.AI_DISCOVERY)
   }) : demoResponse(profile, parsed, demoTiming);
   if (rate) {
     response.headers.set("X-RateLimit-Limit", String(limit));
@@ -521,21 +643,25 @@ var demoResponse = (profile, messages, timing) => {
   return new Response(stream, { headers: textHeaders("demo") });
 };
 var liveResponse = async (profile, messages, options) => {
-  const { apiKey, baseURL, maxOutputTokens, firstTokenTimeoutMs, modelsEnv } = options;
+  const {
+    apiKey,
+    baseURL,
+    maxOutputTokens,
+    firstTokenTimeoutMs,
+    modelsEnv,
+    discovery = true
+  } = options;
   const modelMessages = messages.map((m) => ({
     role: m.role,
     content: m.content
   }));
-  const attempted = [];
-  let lastError;
   const provider = createOpenAICompatible({
     name: "alibaba",
     baseURL,
     apiKey,
     transformRequestBody: (body) => ({ ...body, enable_thinking: false })
   });
-  for (const modelId of getModelCandidates("alibaba", { AI_MODELS: modelsEnv })) {
-    attempted.push(modelId);
+  const attemptModel = async (modelId) => {
     let apiError;
     const controller = new AbortController();
     let timer;
@@ -566,28 +692,70 @@ var liveResponse = async (profile, messages, options) => {
       const first = await Promise.race([readPromise, timeout]);
       if (first.done) {
         if (apiError === void 0) {
-          return new Response("", { headers: textHeaders("alibaba") });
+          return {
+            kind: "responded",
+            response: new Response("", {
+              headers: textHeaders("alibaba", modelId)
+            })
+          };
         }
-        if (isModelNotFoundError(apiError)) {
-          lastError = apiError;
-          continue;
-        }
-        return errorResponse(apiError);
+        if (isModelNotFoundError(apiError))
+          return { kind: "gone", error: apiError };
+        if (isQuotaError(apiError)) return { kind: "quota", error: apiError };
+        return { kind: "failed", error: apiError };
       }
-      return new Response(pumpFrom(reader, first.value), {
-        headers: textHeaders("alibaba")
-      });
+      return {
+        kind: "responded",
+        response: new Response(pumpFrom(reader, first.value), {
+          headers: textHeaders("alibaba", modelId)
+        })
+      };
     } catch (error) {
-      if (error instanceof FirstTokenTimeoutError) {
-        lastError = error;
-        continue;
-      }
-      if (!isModelNotFoundError(error)) return errorResponse(error);
-      lastError = error;
+      if (error instanceof FirstTokenTimeoutError)
+        return { kind: "gone", error };
+      if (isModelNotFoundError(error)) return { kind: "gone", error };
+      if (isQuotaError(error)) return { kind: "quota", error };
+      return { kind: "failed", error };
     } finally {
       clearTimeout(timer);
     }
+  };
+  const attempted = [];
+  let lastError;
+  let quotaError;
+  for (const modelId of getModelCandidates("alibaba", {
+    AI_MODELS: modelsEnv
+  })) {
+    attempted.push(modelId);
+    const outcome = await attemptModel(modelId);
+    if (outcome.kind === "responded") return outcome.response;
+    if (outcome.kind === "failed") return errorResponse(outcome.error);
+    if (outcome.kind === "quota") {
+      quotaError = outcome.error;
+      continue;
+    }
+    lastError = outcome.error;
   }
+  if (discovery) {
+    const discovered = await discoverAliveModel({
+      apiKey,
+      baseURL,
+      excluded: attempted,
+      retired: getRetiredModelIds("alibaba")
+    });
+    if (discovered) {
+      attempted.push(discovered);
+      const outcome = await attemptModel(discovered);
+      if (outcome.kind === "responded") {
+        outcome.response.headers.set("X-Assistant-Discovered", "true");
+        return outcome.response;
+      }
+      if (outcome.kind === "failed") return errorResponse(outcome.error);
+      if (outcome.kind === "quota") quotaError = outcome.error;
+      else lastError = outcome.error;
+    }
+  }
+  if (quotaError !== void 0) return errorResponse(quotaError);
   return json(502, {
     error: buildModelErrorMessage("alibaba", attempted, lastError)
   });
@@ -627,14 +795,18 @@ var QUOTA_PATTERNS = [
   /free.?tier/i,
   /allocationquota/i
 ];
-var errorResponse = (error) => {
+var isQuotaError = (error) => {
   const reason = redact(error instanceof Error ? error.message : String(error));
   const statusCode = error?.statusCode;
-  if (statusCode === 429 || QUOTA_PATTERNS.some((pattern) => pattern.test(reason))) {
+  return statusCode === 429 || QUOTA_PATTERNS.some((pattern) => pattern.test(reason));
+};
+var errorResponse = (error) => {
+  if (isQuotaError(error)) {
     return json(429, {
       error: "Se agot\xF3 la cuota de la API de Alibaba. Vuelve a intentarlo m\xE1s tarde."
     });
   }
+  const reason = redact(error instanceof Error ? error.message : String(error));
   return json(502, { error: `El proveedor de IA fall\xF3: ${reason}` });
 };
 
@@ -648,7 +820,8 @@ var chatEnv = () => ({
   RATE_LIMIT_PER_DAY: process.env.RATE_LIMIT_PER_DAY,
   UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
   UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
-  AI_MODELS: process.env.AI_MODELS
+  AI_MODELS: process.env.AI_MODELS,
+  AI_DISCOVERY: process.env.AI_DISCOVERY
 });
 var readBody = async (req) => {
   const chunks = [];

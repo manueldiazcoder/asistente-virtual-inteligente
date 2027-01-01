@@ -10,6 +10,7 @@ import { describe, it, expect } from "vitest";
 import {
   AI_MODELS,
   getModelCandidates,
+  getRetiredModelIds,
   isModelNotFoundError,
   buildModelErrorMessage,
   type RealProviderId,
@@ -145,5 +146,22 @@ describe("cadena de modelos: resolución en tres niveles", () => {
     // Proveedor sin entrada en el catálogo → registro documentado.
     const chain = getModelCandidates("openai", {});
     expect(chain[0]).toBe(AI_MODELS.openai.primary);
+  });
+
+  it("los retired quedan fuera de la cadena y del rescate (nivel 4)", () => {
+    const retired = getRetiredModelIds("alibaba");
+    expect(retired.length).toBeGreaterThan(0);
+
+    const chain = getModelCandidates("alibaba", {});
+    for (const id of retired) {
+      // Ni en la cadena normal ni en la lista que el nivel 4 excluye
+      // de sus sondas: un modelo retirado no gasta intentos.
+      expect(chain).not.toContain(id);
+    }
+    // El propio catálogo confirma la marca `retired` de cada uno.
+    const catalogRetired = MODEL_CATALOG.alibaba.models
+      .filter((model) => model.retired)
+      .map((model) => model.id);
+    expect(retired).toEqual(catalogRetired);
   });
 });
