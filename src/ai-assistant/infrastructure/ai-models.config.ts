@@ -21,10 +21,11 @@
  * Campos:
  *   - id:      identificador tal cual lo exige la API del proveedor.
  *   - expires: fecha en que la cuota free DE ESTA CUENTA agota para el
- *              modelo (se lee en la consola de Model Studio → Free quota).
- *              La regla general del proveedor: 90 días desde la activación
- *              de Model Studio, el release del modelo o la aprobación de la
- *              app (lo que sea posterior), solo en Singapur.
+ *              modelo — SOLO si se leyó en la consola de Model Studio
+ *              (Free quota). No se estima: la duración varía por modelo
+ *              (hay modelos con90 días y otros con unos pocos), así que
+ *              una fecha calculada en falso engaña más que ayuda.
+ *              La fecha exacta vive en la consola, no en la API.
  *   - retired: true = fuera de servicio para esta cuenta; no se usará.
  *   - notes:   contexto (por qué está aquí, cuándo se verificó en vivo).
  *
@@ -39,7 +40,7 @@
 
 export interface CatalogModel {
   readonly id: string;
-  /** Cuota free de esta cuenta para el modelo (AAAA-MM-DD), si se conoce. */
+  /** Cuota free de esta cuenta para el modelo (AAAA-MM-DD), SOLO si se leyó en la consola. */
   readonly expires?: string;
   /** true = fuera de servicio para esta cuenta; queda como referencia y no entra en la cadena. */
   readonly retired?: boolean;
@@ -69,30 +70,28 @@ export const MODEL_CATALOG: Record<string, CatalogProvider> = {
         expires: "2027-03-04",
         notes:
           "Preferido actual. Verificado en vivo el 2027-01-01 con la key del " +
-          "proyecto: HTTP 200. ~62 días de cuota free restantes según la " +
-          "consola de Model Studio (Free quota).",
+          "proyecto: HTTP 200. La fecha se leyó en la consola de Free quota " +
+          "(el contador marcaba ~62 días desde ese día).",
       },
       {
         id: "qwen3.8-flash",
-        expires: "2027-03-04",
         notes:
-          "Reserva 1. Verificado en vivo el 2027-01-01: HTTP 200. Cuota " +
-          "free declarada en la doc (release 2026-12-04, 90 días) — la fecha " +
-          "es estimada por release; confirmar en la consola.",
+          "Reserva 1. Verificado en vivo el 2027-01-01: HTTP 200. Sin " +
+          "fecha en el catálogo: la expiración se confirma en la consola " +
+          "o con pnpm models:discover (el veredicto del probe manda).",
       },
       {
         id: "qwen4-max",
         notes:
-          "Reserva 2. Verificado en vivo el 2027-01-01: HTTP 200. Free quota " +
-          "1M tokens en Singapur; sin fecha de expiración confirmada — leer " +
-          "en la consola al añadirlo a la cadena activa.",
+          "Reserva 2. Verificado en vivo el 2027-01-01: HTTP 200. Sin " +
+          "fecha en el catálogo: ver consola de Free quota.",
       },
       {
         id: "qwen3.5-flash",
         retired: true,
         notes:
-          "RESERVADO: cuota free agotada (HTTP 403 insufficient_quota) el " +
-          "2027-01-01. Era la reserva hasta esa fecha; no gastar intentos.",
+          "Cuota free agotada: HTTP 403 insufficient_quota el 2027-01-01. " +
+          "Era la reserva hasta esa fecha; no gastar intentos.",
       },
       {
         id: "deepseek-v4-flash-0731",

@@ -89,13 +89,15 @@ const VERDICT_LABEL: Record<AuditEntry["verdict"], string> = {
 const maskKey = (key: string): string =>
   key.length <= 4 ? "****" : `…${key.slice(-4)}`;
 
-const pad = (text: string, width: number): string =>
-  // Contar sin códigos ANSI para que la columna quede alineada con color.
+/** Conteo sin códigos ANSI para que la columna quede alineada con color. */
+const stripAnsi = (text: string): string =>
   // eslint-disable-next-line no-control-regex -- los códigos SGR son literalmente \x1b[nm
-  text.replace(/\u001b\[\d+m/g, "").length >= width
+  text.replace(/\u001b\[\d+m/g, "");
+
+const pad = (text: string, width: number): string =>
+  stripAnsi(text).length >= width
     ? text
-    : // eslint-disable-next-line no-control-regex -- ídem
-      text + " ".repeat(width - text.replace(/\u001b\[\d+m/g, "").length);
+    : text + " ".repeat(width - stripAnsi(text).length);
 
 const main = async (): Promise<number> => {
   const apiKey = process.env.ALIBABA_API_KEY;
@@ -165,7 +167,7 @@ const main = async (): Promise<number> => {
     entries.push({ id, verdict: probe.verdict, status: probe.status });
   }
 
-  // Tabla: ID | veredicto | HTTP | notas (cadena, retired, preferida).
+  // Tabla: ID | veredicto | HTTP | cuota free (release + 90d) | notas.
   const idWidth = Math.max(...entries.map((entry) => entry.id.length), 2);
   console.log(
     `  ${pad("MODELO", idWidth)}   VEREDICTO            HTTP   NOTAS`
@@ -228,11 +230,11 @@ const main = async (): Promise<number> => {
   console.log("");
   console.log(
     dim(
-      "Recuerda: la cuota free es1M de tokens por modelo,90 días desde la activación (Singapur)."
+      "Recuerda: la cuota free es1M de tokens por modelo y su duración VARÍA (hay modelos de90 días y otros de solo unos días)."
     )
   );
   console.log(
-    dim("  Fecha exacta por modelo: consola de Model Studio → Free quota.")
+    dim("  La fecha EXACTA de expiración solo está en la consola de Model Studio → Free quota.")
   );
   console.log("");
 

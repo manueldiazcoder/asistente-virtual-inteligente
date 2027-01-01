@@ -276,21 +276,20 @@ var MODEL_CATALOG = {
       {
         id: "qwen4-35b-a3b",
         expires: "2027-03-04",
-        notes: "Preferido actual. Verificado en vivo el 2027-01-01 con la key del proyecto: HTTP 200. ~62 d\xEDas de cuota free restantes seg\xFAn la consola de Model Studio (Free quota)."
+        notes: "Preferido actual. Verificado en vivo el 2027-01-01 con la key del proyecto: HTTP 200. La fecha se ley\xF3 en la consola de Free quota (el contador marcaba ~62 d\xEDas desde ese d\xEDa)."
       },
       {
         id: "qwen3.8-flash",
-        expires: "2027-03-04",
-        notes: "Reserva 1. Verificado en vivo el 2027-01-01: HTTP 200. Cuota free declarada en la doc (release 2026-12-04, 90 d\xEDas) \u2014 la fecha es estimada por release; confirmar en la consola."
+        notes: "Reserva 1. Verificado en vivo el 2027-01-01: HTTP 200. Sin fecha en el cat\xE1logo: la expiraci\xF3n se confirma en la consola o con pnpm models:discover (el veredicto del probe manda)."
       },
       {
         id: "qwen4-max",
-        notes: "Reserva 2. Verificado en vivo el 2027-01-01: HTTP 200. Free quota 1M tokens en Singapur; sin fecha de expiraci\xF3n confirmada \u2014 leer en la consola al a\xF1adirlo a la cadena activa."
+        notes: "Reserva 2. Verificado en vivo el 2027-01-01: HTTP 200. Sin fecha en el cat\xE1logo: ver consola de Free quota."
       },
       {
         id: "qwen3.5-flash",
         retired: true,
-        notes: "RESERVADO: cuota free agotada (HTTP 403 insufficient_quota) el 2027-01-01. Era la reserva hasta esa fecha; no gastar intentos."
+        notes: "Cuota free agotada: HTTP 403 insufficient_quota el 2027-01-01. Era la reserva hasta esa fecha; no gastar intentos."
       },
       {
         id: "deepseek-v4-flash-0731",
