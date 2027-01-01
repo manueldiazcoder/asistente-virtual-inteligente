@@ -487,9 +487,13 @@ var probeModel = async (model, options) => {
       }),
       signal: AbortSignal.timeout(probeTimeoutMs)
     });
-    return response.ok;
+    if (response.ok) return { verdict: "alive", status: response.status };
+    if (response.status === 403) return { verdict: "no-quota", status: 403 };
+    if (response.status === 404 || response.status === 400)
+      return { verdict: "gone", status: response.status };
+    return { verdict: "failed", status: response.status };
   } catch {
-    return false;
+    return { verdict: "failed" };
   }
 };
 var discoveredCache = null;
@@ -506,7 +510,7 @@ var discoverAliveModel = async (options) => {
   } = options;
   const probeOptions = { apiKey, baseURL, probeTimeoutMs, fetchImpl };
   if (discoveredCache && now - discoveredCache.at < DISCOVERY_CACHE_TTL_MS && !excluded.includes(discoveredCache.model)) {
-    if (await probeModel(discoveredCache.model, probeOptions)) {
+    if ((await probeModel(discoveredCache.model, probeOptions)).verdict === "alive") {
       return discoveredCache.model;
     }
     discoveredCache = null;
@@ -517,7 +521,7 @@ var discoverAliveModel = async (options) => {
     maxProbes
   );
   for (const model of candidates) {
-    if (await probeModel(model, probeOptions)) {
+    if ((await probeModel(model, probeOptions)).verdict === "alive") {
       discoveredCache = { model, at: now };
       return model;
     }

@@ -23,7 +23,7 @@
  */
 
 /** Endpoint OpenAI-compatible por defecto (misma región que el handler). */
-const DEFAULT_BASE_URL =
+export const DEFAULT_BASE_URL =
   "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
 
 /** Candidatos sondeados como máximo por descubrimiento. */
@@ -143,7 +143,24 @@ export const listModelIds = async (
 };
 
 /** ¿Responde el modelo con cuota? Probe de 10 tokens; nunca lanza. */
-const probeModel = async (
+export type ProbeVerdict =
+  /**200: responde y tiene cuota. */
+  | "alive"
+  /** 403: en catálogo pero sin cuota free (caso deepseek 2027-01-01). */
+  | "no-quota"
+  /** 404/400: fuera de catálogo o ID inválido. */
+  | "gone"
+  /** Timeout, red,401 u otro estado: no se pudo determinar. */
+  | "failed";
+
+export interface ProbeResult {
+  readonly verdict: ProbeVerdict;
+  /** HTTP del proveedor, si lo hubo (para la tabla del script). */
+  readonly status?: number;
+}
+
+/** Sonda barata de10 tokens contra un modelo concreto. Nunca lanza. */
+export const probeModel = async (
   model: string,
   options: {
     apiKey: string;
@@ -151,7 +168,7 @@ const probeModel = async (
     probeTimeoutMs: number;
     fetchImpl: typeof fetch;
   }
-): Promise<boolean> => {
+): Promise<ProbeResult> => {
   const { apiKey, baseURL, probeTimeoutMs, fetchImpl } = options;
   try {
     const response = await fetchImpl(`${baseURL}/chat/completions`, {
@@ -168,9 +185,13 @@ const probeModel = async (
       }),
       signal: AbortSignal.timeout(probeTimeoutMs),
     });
-    return response.ok;
+    if (response.ok) return { verdict: "alive", status: response.status };
+    if (response.status === 403) return { verdict: "no-quota", status: 403 };
+    if (response.status === 404 || response.status === 400)
+      return { verdict: "gone", status: response.status };
+    return { verdict: "failed", status: response.status };
   } catch {
-    return false;
+    return { verdict: "failed" };
   }
 };
 
@@ -208,7 +229,7 @@ export const discoverAliveModel = async (
     now - discoveredCache.at < DISCOVERY_CACHE_TTL_MS &&
     !excluded.includes(discoveredCache.model)
   ) {
-    if (await probeModel(discoveredCache.model, probeOptions)) {
+    if ((await probeModel(discoveredCache.model, probeOptions)).verdict === "alive") {
       return discoveredCache.model;
     }
     discoveredCache = null;
@@ -222,10 +243,49 @@ export const discoverAliveModel = async (
   );
 
   for (const model of candidates) {
-    if (await probeModel(model, probeOptions)) {
+    if ((await probeModel(model, probeOptions)).verdict === "alive") {
       discoveredCache = { model, at: now };
       return model;
     }
   }
   return null;
+};
+
+/** Fila de la auditoría manual (`pnpm models:discover`). */
+export interface AuditEntry {
+  readonly id: string;
+  readonly verdict: ProbeVerdict;
+  readonly status?: number;
+}
+
+/**
+ * Auditoría de mantenimiento: sondea TODOS los modelos de chat de texto
+ * disponibles para la key y devuelve su veredicto, en orden de familia
+ * preferida. Es el mismo flujo que el nivel 4, pero exhaustivo y sin
+ * caché — pensado para correrlo a mano ANTES de que la cadena se agote.
+ *
+ * No excluye los `retired`: el valor de la auditoría es ver siguen
+ * caídos o volvieron a la vida.
+ */
+export const auditModelCatalog = async (
+  options: DiscoveryOptions
+): Promise<AuditEntry[]> => {
+  const {
+    apiKey,
+    baseURL = DEFAULT_BASE_URL,
+    maxProbes = Number.POSITIVE_INFINITY,
+    probeTimeoutMs = PROBE_TIMEOUT_MS,
+    fetchImpl = fetch,
+  } = options;
+  const probeOptions = { apiKey, baseURL, probeTimeoutMs, fetchImpl };
+
+  const ids = await listModelIds(apiKey, baseURL, fetchImpl);
+  const candidates = rankDiscoveryCandidates(ids).slice(0, maxProbes);
+
+  const entries: AuditEntry[] = [];
+  for (const id of candidates) {
+    const probe = await probeModel(id, probeOptions);
+    entries.push({ id, verdict: probe.verdict, status: probe.status });
+  }
+  return entries;
 };

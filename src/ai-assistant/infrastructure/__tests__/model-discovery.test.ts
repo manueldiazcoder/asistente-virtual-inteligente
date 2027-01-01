@@ -8,6 +8,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
+  auditModelCatalog,
   discoverAliveModel,
   isTextChatModel,
   listModelIds,
@@ -117,6 +118,45 @@ describe("listModelIds", () => {
     await expect(
       listModelIds("k", "https://api.test/v1", weird as unknown as typeof fetch)
     ).resolves.toEqual([]);
+  });
+});
+
+describe("auditModelCatalog", () => {
+  it("sondea todo el catálogo de texto y clasifica cada veredicto", async () => {
+    // La auditoría NO excluye retired (su valor es ver si volvieron) ni
+    // limita por defecto: es el inventario completo del nivel 4.
+    const fetchImpl = fetchWith(
+      ["qwen4-35b-a3b", "qwen3.8-flash", "qwen-image-3.0", "old-model"],
+      { "qwen4-35b-a3b": true, "qwen3.8-flash": false, "old-model": false }
+    );
+
+    const entries = await auditModelCatalog({
+      ...OPTIONS,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+
+    // Los de imagen quedaron fuera del filtro de texto.
+    expect(entries.map((entry) => entry.id)).toEqual([
+      "qwen4-35b-a3b",
+      "qwen3.8-flash",
+      "old-model",
+    ]);
+    expect(entries[0]).toMatchObject({ verdict: "alive", status: 200 });
+    expect(entries[1]).toMatchObject({ verdict: "no-quota", status: 403 });
+    expect(entries[2]).toMatchObject({ verdict: "no-quota", status: 403 });
+  });
+
+  it("respeta maxProbes como tope de la tabla", async () => {
+    const fetchImpl = fetchWith(
+      ["qwen4-35b-a3b", "qwen3.8-flash", "qwen4-max"],
+      {}
+    );
+    const entries = await auditModelCatalog({
+      ...OPTIONS,
+      maxProbes: 2,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    expect(entries).toHaveLength(2);
   });
 });
 

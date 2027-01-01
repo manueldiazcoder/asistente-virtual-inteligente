@@ -13,7 +13,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:smoke": "vitest run src/ai-assistant/server/__tests__/chat.smoke.test.ts"
+    "test:smoke": "vitest run src/ai-assistant/server/__tests__/chat.smoke.test.ts",
+    "models:discover": "node --env-file-if-exists=.env scripts/models-discover.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^2.0.49",

@@ -15,9 +15,7 @@
 
 *El perfil de ejemplo respondiendo en streaming: el system prompt del perfil aporta todo el conocimiento del tema; el código no cambia.*
 
-> **Lo esencial en 30 segundos:** `docker compose up --build` → [http://localhost:8080](http://localhost:8080). Sin instalar Node, sin cuentas, sin API key (modo demo). ¿Prefieres desarrollo local? `pnpm install && pnpm dev`.
-
-## 📑 Índice
+> **Lo esencial en 30 segundos:** `docker compose up --build` → [http://localhost:8080](http://localhost:8080). Sin instalar Node, sin cuentas, sin API key (modo demo). ¿Prefieres desarrollo local? `pnpm install && pnpm dev`.## 📑 Índice
 
 - [Qué es](#-qué-es)
 - [Características](#-características)
@@ -103,6 +101,7 @@ El repo incluye un [`.devcontainer`](.devcontainer/devcontainer.json) (Node 22 +
 | `pnpm test` | Suite de unidad (sin red ni API key) |
 | `pnpm test:watch` | Tests en modo watch |
 | `pnpm test:smoke` | Una pregunta real a Alibaba (requiere `ALIBABA_API_KEY`) |
+| `pnpm models:discover` | Auditoría de modelos: estado de la cadena y sugerencia de reservas (ADR-0010) |
 
 ## 🧑‍🎨 Crear un nuevo asistente
 
@@ -192,6 +191,8 @@ No hay base de datos vectorial: a esta escala, el dominio se inyecta directo en 
 ### Modelos con cadena de reservas
 
 Los IDs de modelo se declaran **una sola vez** en `src/ai-assistant/infrastructure/ai-models.ts`, y la cadena activa se resuelve en tres niveles (ADR-0008): primero la variable de entorno `AI_MODELS` (una línea en `.env` o en el dashboard de Vercel), después el catálogo de alternativas `src/ai-assistant/infrastructure/ai-models.config.ts` (con fecha de expiración por modelo; las marcadas `retired` no entran en la cadena) y, si faltan ambos, el registro en código. Al enviar un mensaje se intenta el modelo preferido (`qwen4-35b-a3b`); si la API responde que ya no existe (o si el modelo se cuelga sin mandar el primer token en el plazo de `FIRST_TOKEN_TIMEOUT_MS`), se baja a la siguiente reserva (`qwen3.8-flash`). Si **toda** la cadena se agota, el **auto-descubrimiento** (ADR-0009) consulta `GET /models` con la misma key, filtra candidatos de texto y sondea hasta 3 hasta encontrar uno con cuota viva — que se usa en esa misma petición (cabecera `X-Assistant-Discovered: true`); se apaga con `AI_DISCOVERY=off`. Otros fallos (clave inválida, red) no se confunden con errores de modelo: se propagan con un mensaje accionable (`502` con la variable de entorno a editar) o con `429` cuando toda la cadena se quedó sin cuota (la cuota es por modelo, así que un modelo sin cuota primero baja a la reserva). Así la demo sobrevive a las rotaciones de catálogo de Alibaba sin tocar código ni intervención humana.
+
+**Mantenimiento preventivo** — en vez de esperar a que el rescate dispare, `pnpm models:discover` (ADR-0010) audita a mano la cadena y los mejores candidatos con el mismo mecanismo del nivel 4: muestra qué modelos están vivos, sin cuota o fuera de catálogo, alerta si la cadena `AI_MODELS` tiene algo roto (exit code 1, usable como alarma en cron) y sugiere la cadena nueva para `.env`. Modos: `--all` (todos los de texto) y `--dry` (solo listar el catálogo, sin sondas).
 
 ## 🏗️ Arquitectura
 
