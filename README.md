@@ -53,7 +53,7 @@ Este repositorio tiene **dos lecturas**:
 - 🔀 **Selector en runtime** — cambia entre los perfiles registrados desde la propia UI (esquina superior derecha); la conversación se reinicia con el saludo del nuevo asistente y el siguiente mensaje viaja con su system prompt.
 - ⚡ **Streaming token a token** — la respuesta se pinta en tiempo real vía el endpoint único `POST /api/chat`.
 - 🤖 **IA server-side** — la API key del proveedor vive en el servidor, nunca en el navegador (ADR-0003).
-- 🛡️ **Cadena de reservas de modelos** — si Alibaba retira un modelo, se intenta el siguiente (y si uno se cuelga, el tope al primer token lo salta); el error dice exactamente qué archivo cambiar.
+- 🛡️ **Cadena de reservas de modelos configurable** — el modelo activo se cambia con una línea (`AI_MODELS` en `.env` o en Vercel) y las alternativas con su fecha de expiración se documentan en un solo archivo de catálogo; si Alibaba retira un modelo, se intenta el siguiente (y si uno se cuelga, el tope al primer token lo salta); el error dice exactamente qué variable cambiar.
 - 🚦 **Límite de 30 consultas/día por IP** — ventana diaria, configurable por env var, con Upstash Redis opcional en producción (ADR-0005).
 - 💰 **Topes de costo por consulta** — longitud de respuesta e historial configurables (R7).
 - 🧱 **Arquitectura hexagonal** — `domain` / `application` / `infrastructure` / `presentation` + `server/`, con dependencias apuntando hacia adentro.
@@ -195,7 +195,7 @@ No hay base de datos vectorial: a esta escala, el dominio se inyecta directo en 
 
 ### Modelos con cadena de reservas
 
-Los IDs de modelo se declaran **una sola vez** en `src/ai-assistant/infrastructure/ai-models.ts`. Al enviar un mensaje se intenta el modelo preferido (`deepseek-v4-flash-0731`); si la API responde que ya no existe (o si el modelo se cuelga sin mandar el primer token en el plazo de `FIRST_TOKEN_TIMEOUT_MS`), se baja a la siguiente reserva (`qwen3.5-flash`). Otros fallos (clave inválida, sin cuota, red) no se confunden con errores de modelo: se propagan con un mensaje accionable (`502` con el archivo a editar) o con `429` cuando se trata de cuota. Así la demo sobrevive a las rotaciones de catálogo de Alibaba sin tocar código.
+Los IDs de modelo se declaran **una sola vez** en `src/ai-assistant/infrastructure/ai-models.ts`, y la cadena activa se resuelve en tres niveles (ADR-0008): primero la variable de entorno `AI_MODELS` (una línea en `.env` o en el dashboard de Vercel), después el catálogo de alternativas `src/ai-assistant/infrastructure/ai-models.config.ts` (con fecha de expiración por modelo; las marcadas `retired` no entran en la cadena) y, si faltan ambos, el registro en código. Al enviar un mensaje se intenta el modelo preferido (`qwen4-35b-a3b`); si la API responde que ya no existe (o si el modelo se cuelga sin mandar el primer token en el plazo de `FIRST_TOKEN_TIMEOUT_MS`), se baja a la siguiente reserva (`qwen3.8-flash`). Otros fallos (clave inválida, sin cuota, red) no se confunden con errores de modelo: se propagan con un mensaje accionable (`502` con la variable de entorno a editar) o con `429` cuando se trata de cuota. Así la demo sobrevive a las rotaciones de catálogo de Alibaba sin tocar código.
 
 ## 🏗️ Arquitectura
 
@@ -236,6 +236,7 @@ Todas las variables son **opcionales**: sin nada configurado, la app corre en mo
 | `UPSTASH_REDIS_REST_URL` / `_TOKEN` | *(vacío)* | Upstash Redis REST para que el cupo sobreviva entre instancias serverless. Sin ellas: contador en memoria. |
 | `MAX_OUTPUT_TOKENS` | `300` | Tope de tokens de salida por consulta (control de costo, R7). |
 | `HISTORY_WINDOW` | `10` | Últimos mensajes del historial que se envían al modelo (R7). |
+| `AI_MODELS` | *(vacío)* | Cadena de modelos de Alibaba en orden de intento (p. ej. `qwen4-35b-a3b,qwen3.8-flash,qwen4-max`). Sin ella manda el catálogo `ai-models.config.ts`. Un solo sitio para cambiar el modelo activo (ADR-0008). |
 | `PORT` | `8080` | Puerto del mini-servidor (`server.ts`). |
 
 ### ¿Por qué solo Alibaba (y no OpenAI, Claude o Gemini)?
@@ -244,7 +245,7 @@ Es una **decisión deliberada, no una omisión** ([ADR-0007](docs/adr/0007-aliba
 
 - **Costo $0 real** — Model Studio ofrece cuota gratis (≈1M de tokens por modelo, válida 90 días) y su interruptor **Free Quota Only** corta el acceso al agotarse en vez de facturar. OpenAI y Claude siempre cobran por token: conectarlos rompería la promesa *"gratis, out of the box"* de esta plantilla.
 - **Verificado en vivo, no en teoría** — el 2026-12-27 la key de Alibaba respondió `200` + streaming con los dos modelos de la cadena, mientras Google devolvía `503` intermitente y un modelo que se colgaba. La decisión se tomó midiendo.
-- **Catálogo que rota, sin romperse** — si Alibaba retira un modelo, la cadena de reservas baja al siguiente automáticamente (y un modelo colgado salta por el tope al primer token): la demo no depende de que un ID siga vigente.
+- **Catálogo que rota, sin romperse** — si Alibaba retira un modelo, la cadena de reservas baja al siguiente automáticamente (y un modelo colgado salta por el tope al primer token): la demo no depende de que un ID siga vigente. Cada modelo documenta su fecha de expiración en el catálogo, así que las rotaciones se anticipan en vez de apagan incendios (ADR-0008).
 - **Cero fricción** — quien clona no necesita tarjeta ni billing: una key gratis de Model Studio basta, o ni siquiera eso (el modo demo corre sin key).
 - **Mantenimiento acotado** — cada proveedor duplica claves, cuotas, cadenas de modelos que caducan y tests; el objetivo del proyecto es demostrar arquitectura, no ser un gateway multi-proveedor.
 
@@ -270,7 +271,7 @@ La suite cubre lo que puede romperse y conviene atrapar antes:
 
 - **Rate limit** (`rate-limit.test.ts`): ventana UTC, TTL, IPs independientes, almacén de memoria, pipeline de Upstash y política fail-open.
 - **Handler** (`chat-handler.test.ts`): validación, ventana de historial, tope de salida, tope al primer token (modelos colgados), cupo por IP **antes** del proveedor, mapeo de errores del SDK v5 a `429`/`502` y modo demo.
-- **Registro de modelos** (`ai-models.test.ts`): cadena de reservas y mensajes accionables.
+- **Registro de modelos** (`ai-models.test.ts`): cadena de reservas, resolución en tres niveles (entorno → catálogo → registro) y mensajes accionables.
 - **Adaptador y hook** (`ai-service-adapter.test.ts`, `useChatService.test.tsx`): fábrica, streaming del demo, errores legibles en el chat y reinicio de la conversación al cambiar de perfil.
 - **Perfiles** (`profiles/__tests__/index.test.ts`, `ProfileSwitcher.test.tsx`): store del perfil activo (cambio, suscripción, validación) y el selector en la UI.
 - **Smoke** (`chat.smoke.test.ts`): una pregunta real a Alibaba. Sin key se omite, no falla.

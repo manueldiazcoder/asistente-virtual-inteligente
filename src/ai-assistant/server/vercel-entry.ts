@@ -27,6 +27,7 @@ const chatEnv = () => ({
   RATE_LIMIT_PER_DAY: process.env.RATE_LIMIT_PER_DAY,
   UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
   UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
+  AI_MODELS: process.env.AI_MODELS,
 });
 
 /** Lee el body de un IncomingMessage como Buffer. */

@@ -267,6 +267,45 @@ async function consumeQuote(env, ip, limit) {
   }
 }
 
+// src/ai-assistant/infrastructure/ai-models.config.ts
+var MODEL_CATALOG = {
+  alibaba: {
+    docsUrl: "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
+    lastVerified: "2027-01-01",
+    models: [
+      {
+        id: "qwen4-35b-a3b",
+        expires: "2027-03-04",
+        notes: "Preferido actual. Verificado en vivo el 2027-01-01 con la key del proyecto: HTTP 200. ~62 d\xEDas de cuota free restantes seg\xFAn la consola de Model Studio (Free quota)."
+      },
+      {
+        id: "qwen3.8-flash",
+        expires: "2027-03-04",
+        notes: "Reserva 1. Verificado en vivo el 2027-01-01: HTTP 200. Cuota free declarada en la doc (release 2026-12-04, 90 d\xEDas) \u2014 la fecha es estimada por release; confirmar en la consola."
+      },
+      {
+        id: "qwen4-max",
+        notes: "Reserva 2. Verificado en vivo el 2027-01-01: HTTP 200. Free quota 1M tokens en Singapur; sin fecha de expiraci\xF3n confirmada \u2014 leer en la consola al a\xF1adirlo a la cadena activa."
+      },
+      {
+        id: "qwen3.5-flash",
+        retired: true,
+        notes: "RESERVADO: cuota free agotada (HTTP 403 insufficient_quota) el 2027-01-01. Era la reserva hasta esa fecha; no gastar intentos."
+      },
+      {
+        id: "deepseek-v4-flash-0731",
+        retired: true,
+        notes: "Fuera de servicio para esta cuenta: HTTP 403 insufficient_quota el 2027-01-01 (adem\xE1s de la retirada de cat\xE1logo reportada en enero 2027). Era el modelo principal hasta esa fecha; se deja como referencia para no reintentarlo."
+      },
+      {
+        id: "deepseek-v4.1-flash",
+        retired: true,
+        notes: "Cuota free agotada (HTTP 403) el 2027-01-01 \u2014 candidato a reserva solo si se le asigna cuota nueva en la consola."
+      }
+    ]
+  }
+};
+
 // src/ai-assistant/infrastructure/ai-models.ts
 var AI_MODELS = {
   openai: {
@@ -304,17 +343,24 @@ var AI_MODELS = {
   },
   alibaba: {
     label: "Alibaba (DeepSeek/Qwen)",
-    // Cadena elegida y verificada en vivo el 2026-12-27 contra la key
-    // del proyecto (Model Studio, Singapur): ambos IDs respondieron
-    // 200 con streaming. El preferido va primero y el segundo actúa
-    // de reserva cuando Alibaba retire el primero del catálogo (ADR-0007).
-    primary: "deepseek-v4-flash-0731",
-    fallbacks: ["qwen3.5-flash"],
+    // OJO: esto es solo el ÚLTIMO RECURSO. La cadena real se resuelve en
+    // getModelCandidates(): primero AI_MODELS (.env / dashboard de Vercel),
+    // después el catálogo (ai-models.config.ts) y solo si faltan ambos,
+    // este registro. Preferido verificado en vivo el 2027-01-01: HTTP 200
+    // en 1.5 s con la key del proyecto (Model Studio, Singapur).
+    primary: "qwen4-35b-a3b",
+    fallbacks: ["qwen3.8-flash", "qwen4-max"],
     docsUrl: "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
-    lastVerified: "2026-12-27"
+    lastVerified: "2027-01-01"
   }
 };
-var getModelCandidates = (provider) => {
+var getModelCandidates = (provider, env = process.env) => {
+  if (provider === "alibaba") {
+    const fromEnv = (env.AI_MODELS ?? "").split(",").map((id) => id.trim()).filter(Boolean);
+    if (fromEnv.length > 0) return fromEnv;
+  }
+  const fromCatalog = (MODEL_CATALOG[provider]?.models ?? []).filter((model) => !model.retired).map((model) => model.id);
+  if (fromCatalog.length > 0) return fromCatalog;
   const config = AI_MODELS[provider];
   return [config.primary, ...config.fallbacks];
 };
@@ -355,10 +401,10 @@ var buildModelErrorMessage = (provider, attempted, cause) => {
     "",
     "Qu\xE9 hacer:",
     `1. Abre ${config.docsUrl} y copia un identificador vigente para ${config.label}.`,
-    "2. Reempl\xE1zalo en src/ai-assistant/infrastructure/ai-models.ts (campo 'primary' del proveedor).",
-    "3. Guarda y vuelve a ejecutar. No hace falta tocar ning\xFAn otro archivo.",
+    '2. Ponlo en .env \u2192 AI_MODELS="modelo-nuevo,modelos-reserva" (en Vercel: Settings \u2192 Environment Variables).',
+    "3. Documenta la alternativa con su expiraci\xF3n en src/ai-assistant/infrastructure/ai-models.config.ts.",
     "",
-    `\xDAltima verificaci\xF3n de este registro: ${config.lastVerified}.`
+    `\xDAltima verificaci\xF3n del cat\xE1logo: ${config.lastVerified}.`
   ].join("\n");
 };
 
@@ -431,7 +477,8 @@ async function handleChat(request, env, demoTiming = DEFAULT_DEMO_TIMING) {
     firstTokenTimeoutMs: positiveInt(
       env.FIRST_TOKEN_TIMEOUT_MS,
       FIRST_TOKEN_TIMEOUT_MS
-    )
+    ),
+    modelsEnv: env.AI_MODELS
   }) : demoResponse(profile, parsed, demoTiming);
   if (rate) {
     response.headers.set("X-RateLimit-Limit", String(limit));
@@ -474,7 +521,7 @@ var demoResponse = (profile, messages, timing) => {
   return new Response(stream, { headers: textHeaders("demo") });
 };
 var liveResponse = async (profile, messages, options) => {
-  const { apiKey, baseURL, maxOutputTokens, firstTokenTimeoutMs } = options;
+  const { apiKey, baseURL, maxOutputTokens, firstTokenTimeoutMs, modelsEnv } = options;
   const modelMessages = messages.map((m) => ({
     role: m.role,
     content: m.content
@@ -487,7 +534,7 @@ var liveResponse = async (profile, messages, options) => {
     apiKey,
     transformRequestBody: (body) => ({ ...body, enable_thinking: false })
   });
-  for (const modelId of getModelCandidates("alibaba")) {
+  for (const modelId of getModelCandidates("alibaba", { AI_MODELS: modelsEnv })) {
     attempted.push(modelId);
     let apiError;
     const controller = new AbortController();
@@ -600,7 +647,8 @@ var chatEnv = () => ({
   HISTORY_WINDOW: process.env.HISTORY_WINDOW,
   RATE_LIMIT_PER_DAY: process.env.RATE_LIMIT_PER_DAY,
   UPSTASH_REDIS_REST_URL: process.env.UPSTASH_REDIS_REST_URL,
-  UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN
+  UPSTASH_REDIS_REST_TOKEN: process.env.UPSTASH_REDIS_REST_TOKEN,
+  AI_MODELS: process.env.AI_MODELS
 });
 var readBody = async (req) => {
   const chunks = [];

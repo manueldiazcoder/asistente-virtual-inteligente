@@ -142,3 +142,11 @@ y perfiles no se tocan (ADR-0003 y ADR-0006):
 | Cadena con primario inexistente | `200` respondido por la reserva |
 | Key de región equivocada | `401` inmediato (sin gastar reservas) |
 | `pnpm test:smoke` | en verde |
+
+---
+
+> **Enmendado por [ADR-0008](0008-cadena-configurable-con-catalogo.md)**
+> (2027-01-01): la cadena fija `primary` + `fallbacks` descrita aquí pasó a
+> resolverse en tres niveles (variable de entorno `AI_MODELS` → catálogo
+> `ai-models.config.ts` con expiración → registro en código). El proveedor,
+> endpoint y configuración de este ADR siguen vigentes.

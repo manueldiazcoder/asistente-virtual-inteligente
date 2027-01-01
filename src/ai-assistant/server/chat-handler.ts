@@ -49,6 +49,8 @@ export interface ChatEnv extends RateLimitEnv {
   MAX_OUTPUT_TOKENS?: string;
   /** R7 — tamaño de la ventana de historial (default: HISTORY_WINDOW). */
   HISTORY_WINDOW?: string;
+  /** Cadena de modelos de Alibaba en orden de intento (ver ai-models.ts). */
+  AI_MODELS?: string;
 }
 
 /** Cadencia del modo demo (latencia "de red" + retardo por token). */
@@ -206,6 +208,7 @@ export async function handleChat(
           env.FIRST_TOKEN_TIMEOUT_MS,
           FIRST_TOKEN_TIMEOUT_MS
         ),
+        modelsEnv: env.AI_MODELS,
       })
     : demoResponse(profile, parsed, demoTiming);
 
@@ -276,9 +279,12 @@ const liveResponse = async (
     baseURL: string;
     maxOutputTokens: number;
     firstTokenTimeoutMs: number;
+    /** Cadena de modelos del entorno (`AI_MODELS`), si la hay (ADR-0008). */
+    modelsEnv?: string;
   }
 ): Promise<Response> => {
-  const { apiKey, baseURL, maxOutputTokens, firstTokenTimeoutMs } = options;
+  const { apiKey, baseURL, maxOutputTokens, firstTokenTimeoutMs, modelsEnv } =
+    options;
   const modelMessages = messages.map((m) => ({
     role: m.role as "user" | "assistant" | "system",
     content: m.content,
@@ -306,7 +312,7 @@ const liveResponse = async (
   // OJO (AI SDK v5): los errores NO llegan lanzados — el SDK los entrega
   // por `onError` y CIERRA el stream (read() → done). Sin capturarlos, un
   // fallo de la API se interpretaría como "respuesta vacía" → 200.
-  for (const modelId of getModelCandidates("alibaba")) {
+  for (const modelId of getModelCandidates("alibaba", { AI_MODELS: modelsEnv })) {
     attempted.push(modelId);
     let apiError: unknown;
     const controller = new AbortController();

@@ -351,7 +351,8 @@ describe("handleChat", () => {
     expect(response.status).toBe(502);
     const body = (await response.json()) as { error: string };
     expect(body.error).toMatch(/Modelos intentados/);
-    expect(body.error).toMatch(/deepseek-v4-flash-0731/);
+    // Lista la cadena real resuelta (catálogo: el preferido primero).
+    expect(body.error).toMatch(/qwen4-35b-a3b/);
   });
 
   it("tope al primer token: un modelo colgado pasa a la reserva", async () => {

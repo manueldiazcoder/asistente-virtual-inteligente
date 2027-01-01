@@ -50,6 +50,7 @@ function devApi(): Plugin {
             RATE_LIMIT_PER_DAY: env.RATE_LIMIT_PER_DAY,
             UPSTASH_REDIS_REST_URL: env.UPSTASH_REDIS_REST_URL,
             UPSTASH_REDIS_REST_TOKEN: env.UPSTASH_REDIS_REST_TOKEN,
+            AI_MODELS: env.AI_MODELS,
           })
           res.statusCode = response.status
           response.headers.forEach((value, key) => res.setHeader(key, value))

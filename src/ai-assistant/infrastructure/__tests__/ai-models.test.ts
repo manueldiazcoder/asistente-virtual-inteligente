@@ -2,7 +2,8 @@
  * Tests del registro central de modelos.
  *
  * Protegen el fallo que motivó este archivo: un proveedor retira el modelo
- * hardcodeado y el asistente deja de funcionar sin aviso.
+ * hardcodeado y el asistente deja de funcionar sin aviso. Cubren también la
+ * resolución en tres niveles (variable de entorno → catálogo → registro).
  */
 
 import { describe, it, expect } from "vitest";
@@ -13,6 +14,7 @@ import {
   buildModelErrorMessage,
   type RealProviderId,
 } from "../ai-models.ts";
+import { MODEL_CATALOG } from "../ai-models.config.ts";
 
 const PROVIDERS: RealProviderId[] = ["openai", "claude", "gemini", "alibaba"];
 
@@ -29,7 +31,9 @@ describe("registro de modelos", () => {
       expect(fallbacks.length).toBeGreaterThan(0);
 
       // La cadena de intentos empieza por el preferido y no se repite.
-      const candidates = getModelCandidates(provider);
+      // Entorno vacío explícito: el resultado no debe depender de si quien
+      // corre los tests hizo `source .env` en su shell.
+      const candidates = getModelCandidates(provider, {});
       expect(candidates[0]).toBe(primary);
       expect(new Set(candidates).size).toBe(candidates.length);
     }
@@ -77,7 +81,7 @@ describe("registro de modelos", () => {
     }
   });
 
-  it("el error de agotar reservas indica qué archivo abrir y dónde mirar IDs", () => {
+  it("el error de agotar reservas indica dónde cambiar el modelo", () => {
     const message = buildModelErrorMessage(
       "claude",
       ["claude-sonnet-5-5", "claude-sonnet-4-5"],
@@ -88,12 +92,58 @@ describe("registro de modelos", () => {
     expect(message).toContain("Anthropic Claude");
     expect(message).toContain("claude-sonnet-5-5, claude-sonnet-4-5");
 
-    // Dónde arreglarlo: un solo archivo, sin ambigüedad.
-    expect(message).toContain(
-      "src/ai-assistant/infrastructure/ai-models.ts"
-    );
+    // Un solo sitio para cambiar la cadena: la variable de entorno.
+    expect(message).toContain('AI_MODELS="modelo-nuevo,modelos-reserva"');
+
+    // Dónde documentar la alternativa con su expiración.
+    expect(message).toContain("ai-models.config.ts");
 
     // Dónde mirar los IDs vigentes.
     expect(message).toContain(AI_MODELS.claude.docsUrl);
+  });
+});
+
+describe("cadena de modelos: resolución en tres niveles", () => {
+  it("AI_MODELS en el entorno manda: cambia la cadena sin tocar código", () => {
+    const chain = getModelCandidates("alibaba", {
+      AI_MODELS: "  modelo-nuevo , modelo-reserva  ,  ",
+    });
+
+    // Orden respetado, espacios recortados y vacíos descartados.
+    expect(chain).toEqual(["modelo-nuevo", "modelo-reserva"]);
+  });
+
+  it("sin la variable, usa el catálogo y excluye los retirados", () => {
+    const chain = getModelCandidates("alibaba", {});
+    const retired = MODEL_CATALOG.alibaba.models
+      .filter((model) => model.retired)
+      .map((model) => model.id);
+
+    // Lo activo entra; lo retirado (p. ej. un modelo ya fuera de catálogo)
+    // no debe gastar un intento.
+    expect(chain.length).toBeGreaterThan(0);
+    expect(chain).toContain("qwen4-35b-a3b");
+    for (const id of retired) {
+      expect(chain).not.toContain(id);
+    }
+  });
+
+  it("el catálogo documenta expiración y coincide con el registro de código", () => {
+    const active = MODEL_CATALOG.alibaba.models.filter(
+      (model) => !model.retired
+    );
+
+    expect(active.length).toBeGreaterThan(0);
+    // Si divergieran, la cadena y el mensaje de error dirían cosas distintas.
+    expect(active[0].id).toBe(AI_MODELS.alibaba.primary);
+    // La rotación de catálogo es el riesgo que motivó este archivo: el
+    // preferido debe venir con su fecha de expiración documentada.
+    expect(active[0].expires).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("si falta todo, cae en el registro en código (último recurso)", () => {
+    // Proveedor sin entrada en el catálogo → registro documentado.
+    const chain = getModelCandidates("openai", {});
+    expect(chain[0]).toBe(AI_MODELS.openai.primary);
   });
 });

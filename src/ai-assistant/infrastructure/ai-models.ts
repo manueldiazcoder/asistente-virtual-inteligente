@@ -19,6 +19,8 @@
  *              (verificado en vivo el 2026-12-27 con la key del proyecto)
  */
 
+import { MODEL_CATALOG } from "./ai-models.config.ts";
+
 export type RealProviderId = "openai" | "claude" | "gemini" | "alibaba";
 
 export interface ProviderModelConfig {
@@ -70,21 +72,49 @@ export const AI_MODELS: Record<RealProviderId, ProviderModelConfig> = {
   },
   alibaba: {
     label: "Alibaba (DeepSeek/Qwen)",
-    // Cadena elegida y verificada en vivo el 2026-12-27 contra la key
-    // del proyecto (Model Studio, Singapur): ambos IDs respondieron
-    // 200 con streaming. El preferido va primero y el segundo actúa
-    // de reserva cuando Alibaba retire el primero del catálogo (ADR-0007).
-    primary: "deepseek-v4-flash-0731",
-    fallbacks: ["qwen3.5-flash"],
+    // OJO: esto es solo el ÚLTIMO RECURSO. La cadena real se resuelve en
+    // getModelCandidates(): primero AI_MODELS (.env / dashboard de Vercel),
+    // después el catálogo (ai-models.config.ts) y solo si faltan ambos,
+    // este registro. Preferido verificado en vivo el 2027-01-01: HTTP 200
+    // en 1.5 s con la key del proyecto (Model Studio, Singapur).
+    primary: "qwen4-35b-a3b",
+    fallbacks: ["qwen3.8-flash", "qwen4-max"],
     docsUrl: "https://www.alibabacloud.com/help/en/model-studio/model-pricing",
-    lastVerified: "2026-12-27",
+    lastVerified: "2027-01-01",
   },
 };
 
-/** Devuelve el modelo preferido y sus reservas, en orden de intento. */
+/**
+ * Devuelve la cadena de modelos de un proveedor, en orden de intento.
+ *
+ * Resolución en tres niveles (de mayor a menor precedencia):
+ *   1. `AI_MODELS` en el entorno ("modelo1,modelo2"): un solo sitio para
+ *      cambiar la cadena activa — .env en local, dashboard de Vercel en
+ *      producción. No hay que tocar código.
+ *   2. Catálogo ai-models.config.ts: alternativas documentadas por los
+ *      devs (con su fecha de expiración), excluyendo las `retired`.
+ *   3. Registro en código: último recurso si falta todo lo anterior.
+ */
 export const getModelCandidates = (
-  provider: RealProviderId
+  provider: RealProviderId,
+  env: Record<string, string | undefined> = process.env
 ): readonly string[] => {
+  //1) Override por variable de entorno (aplica al proveedor vivo: alibaba).
+  if (provider === "alibaba") {
+    const fromEnv = (env.AI_MODELS ?? "")
+      .split(",")
+      .map((id) => id.trim())
+      .filter(Boolean);
+    if (fromEnv.length > 0) return fromEnv;
+  }
+
+  //2) Catálogo de alternativas, sin las marcadas como retiradas.
+  const fromCatalog = (MODEL_CATALOG[provider]?.models ?? [])
+    .filter((model) => !model.retired)
+    .map((model) => model.id);
+  if (fromCatalog.length > 0) return fromCatalog;
+
+  //3) Registro en código (último recurso).
   const config = AI_MODELS[provider];
   return [config.primary, ...config.fallbacks];
 };
@@ -144,9 +174,9 @@ export const buildModelErrorMessage = (
     "",
     "Qué hacer:",
     `1. Abre ${config.docsUrl} y copia un identificador vigente para ${config.label}.`,
-    "2. Reemplázalo en src/ai-assistant/infrastructure/ai-models.ts (campo 'primary' del proveedor).",
-    "3. Guarda y vuelve a ejecutar. No hace falta tocar ningún otro archivo.",
+    '2. Ponlo en .env → AI_MODELS="modelo-nuevo,modelos-reserva" (en Vercel: Settings → Environment Variables).',
+    "3. Documenta la alternativa con su expiración en src/ai-assistant/infrastructure/ai-models.config.ts.",
     "",
-    `Última verificación de este registro: ${config.lastVerified}.`,
+    `Última verificación del catálogo: ${config.lastVerified}.`,
   ].join("\n");
 };
